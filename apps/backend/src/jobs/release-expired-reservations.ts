@@ -1,0 +1,25 @@
+import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import { MAXX_MODULE } from "../modules/maxx"
+
+export default async function releaseExpiredReservations({ container }: { container: any }) {
+  if (process.env.STOCK_RESERVATION_ENABLED !== "true") return
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
+  const service = container.resolve(MAXX_MODULE)
+  const orders = await service.listMaxxOrders({}, { take: 10000 })
+  const now = Date.now()
+  for (const order of orders) {
+    if (!order.reservation_expires_at || new Date(order.reservation_expires_at).getTime() > now) continue
+    if (order.payment_status === "paid" || ["cancelled", "expired", "completed"].includes(order.order_status)) continue
+    await service.updateMaxxOrders({ id: order.id, order_status: "expired", reservation_expires_at: null })
+    await service.createMaxxAuditEvents({
+      entity_type: "maxx_order",
+      entity_id: order.id,
+      action: "inventory.reservation_released",
+      actor_id: null,
+      metadata: { reason: "reservation_ttl_expired", occurred_at: new Date().toISOString() },
+    })
+    logger.info(`Expired MaxX reservation for ${order.display_id}`)
+  }
+}
+
+export const config = { name: "release-expired-reservations", schedule: "*/10 * * * *" }

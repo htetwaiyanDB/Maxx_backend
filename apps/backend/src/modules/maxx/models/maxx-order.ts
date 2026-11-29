@@ -1,0 +1,35 @@
+import { model } from "@medusajs/framework/utils"
+
+const MaxxOrder = model.define("maxx_order", {
+  id: model.id().primaryKey(),
+  display_id: model.text().unique(),
+  idempotency_key: model.text().unique(),
+  customer_id: model.text().nullable(),
+  customer_name: model.text(),
+  phone_number: model.text(),
+  region: model.text(),
+  township: model.text(),
+  delivery_preference: model.text(),
+  delivery_fee_mmk: model.bigNumber().default(0),
+  delivery_details: model.json().nullable(),
+  order_status: model.text().default("pending"),
+  payment_status: model.text().default("unpaid"),
+  delivery_status: model.text().default("unfulfilled"),
+  items_snapshot: model.json(),
+  subtotal_mmk: model.bigNumber(),
+  discount_mmk: model.bigNumber().default(0),
+  total_mmk: model.bigNumber(),
+  voucher_code: model.text().nullable(),
+  viber_handoff_url: model.text().nullable(),
+  payment_instructions: model.json().nullable(),
+  payment_evidence: model.json().nullable(),
+  payment_verification: model.json().nullable(),
+  dispatch_details: model.json().nullable(),
+  delivery_tracking: model.json().nullable(),
+  reservation_expires_at: model.dateTime().nullable(),
+  confirmed_at: model.dateTime().nullable(),
+  cancelled_reason: model.text().nullable(),
+  metadata: model.json().nullable(),
+})
+
+export default MaxxOrder

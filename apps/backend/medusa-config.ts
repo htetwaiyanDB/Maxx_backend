@@ -1,0 +1,121 @@
+import { loadEnv, defineConfig } from '@medusajs/framework/utils'
+import { adminBrandingViteConfig } from './src/lib/admin-branding'
+
+loadEnv(process.env.NODE_ENV || 'development', process.cwd())
+
+const emailNotificationModule = process.env.SENDGRID_API_KEY && process.env.SENDGRID_FROM
+  ? [{
+      resolve: "@medusajs/medusa/notification",
+      options: {
+        providers: [{
+          resolve: "@medusajs/medusa/notification-sendgrid",
+          id: "sendgrid",
+          options: {
+            channels: ["email"],
+            api_key: process.env.SENDGRID_API_KEY,
+            from: process.env.SENDGRID_FROM,
+          },
+        }],
+      },
+    }]
+  : []
+
+module.exports = defineConfig({
+  projectConfig: {
+    databaseUrl: process.env.DATABASE_URL,
+    http: {
+      storeCors: process.env.STORE_CORS!,
+      adminCors: process.env.ADMIN_CORS!,
+      authCors: process.env.AUTH_CORS!,
+      jwtSecret: process.env.JWT_SECRET,
+      cookieSecret: process.env.COOKIE_SECRET,
+      authMethodsPerActor: {
+        customer: ["emailpass"],
+      },
+    },
+  },
+  featureFlags: {
+    // Configurable admin tables (column visibility/order, saved views). The
+    // Order list columns defined below are only rendered when this is enabled.
+    view_configurations: true,
+  },
+  admin: {
+    vite: adminBrandingViteConfig,
+  },
+  modules: [
+    ...emailNotificationModule,
+    { resolve: "./src/modules/maxx" },
+    {
+      resolve: "@medusajs/medusa/settings",
+      options: {
+        entityOverrides: {
+          // Default columns of the admin Order list. The built-in set is
+          // replaced here, so every column that should start visible (and the
+          // order it appears in) has to be listed.
+          Order: {
+            defaultVisibleFields: [
+              "display_id",
+              "created_at",
+              "customer_display",
+              "customer.phone",
+              "payment_status",
+              "fulfillment_status",
+              "total",
+            ],
+            defaultFieldOrdering: {
+              display_id: 100,
+              created_at: 200,
+              customer_display: 300,
+              "customer.phone": 400,
+              payment_status: 500,
+              fulfillment_status: 600,
+              total: 700,
+            },
+            // Computed columns are visible by default on their own, so the
+            // built-in shipping country column is re-declared here to hide it:
+            // this store ships within a single country.
+            computedColumns: [
+              {
+                // Customers sign in with a phone number and are created without
+                // a name, so the full name comes from the order's shipping
+                // address (the parcel recipient) with the contact details as
+                // fallbacks.
+                id: "customer_display",
+                name: "Customer",
+                renderMode: "name",
+                requiredFields: [
+                  "shipping_address.first_name",
+                  "shipping_address.last_name",
+                  "customer.email",
+                ],
+                optionalFields: ["customer.phone"],
+                defaultVisible: true,
+                description: "Order recipient name and contact information",
+                category: "relationship",
+                metadata: {
+                  name_source: "shipping_address",
+                  fallback_fields: ["customer.email", "customer.phone"],
+                  empty_label_key: "customers.guest",
+                  empty_label: "Guest",
+                },
+              },
+              {
+                id: "order_shipping_country_display",
+                name: "Country",
+                renderMode: "country_code",
+                requiredFields: ["shipping_address.country_code"],
+                optionalFields: [],
+                defaultVisible: false,
+                description: "Shipping country",
+                category: "metadata",
+                metadata: {
+                  country_code_field: "shipping_address.country_code",
+                },
+              },
+            ],
+          },
+        },
+      },
+    },
+  ],
+})
