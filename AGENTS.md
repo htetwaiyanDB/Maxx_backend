@@ -30,6 +30,7 @@ Medusa DTC Starter — a Turborepo workspace monorepo containing a Medusa backen
 | Storefront API calls | `apps/storefront/src/lib/data/` | `@medusajs/js-sdk`, `@medusajs/types` (`HttpTypes`) |
 | Storefront UI | `apps/storefront/src/modules/<feature>/`, routes in `src/app/` | `@medusajs/ui` |
 | Lint failure | the flagged file | `@medusajs/eslint-plugin` |
+| Deploy, VPS, TLS, CD | `deploy/`, `.github/workflows/deploy.yml` | `deploy/README.md` |
 
 ## Directory Structure
 

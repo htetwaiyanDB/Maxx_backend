@@ -1,0 +1,117 @@
+name: Deploy backend
+
+# Every push to main builds, checks and releases the backend on the VPS.
+# The heavy lifting is done on the server by deploy/deploy.sh (pull, build,
+# migrate, restart, health check, rollback on failure); this workflow only
+# type-checks the commit and then asks the server to run it.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   SSH_HOST         the server IP, e.g. 8.219.125.0
+#   SSH_USER         root
+#   SSH_PRIVATE_KEY  the private key whose public half is in
+#                    /root/.ssh/authorized_keys on the server
+# Optional:
+#   SSH_PORT         defaults to 22
+#   DEPLOY_PATH      repository variable, defaults to /srv/maxx/backend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: backend-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Release on the server
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      # Same command the server runs, so a commit that type-checks here cannot
+      # fail there. It has to be the real build rather than `tsc --noEmit`:
+      # Medusa generates `.medusa/types` during the build (git-ignored), and
+      # without it `container.resolve()` is typed `unknown` in every route.
+      - name: Build the backend
+        run: |
+          npm run build --workspace @dtc/backend
+
+          # A green step has to mean a usable build, not an early exit.
+          for artifact in \
+            apps/backend/.medusa/server/medusa-config.js \
+            apps/backend/.medusa/server/public/admin/index.html; do
+            if [ ! -f "$artifact" ]; then
+              echo "::error::the build did not produce $artifact"
+              exit 1
+            fi
+          done
+          echo "build output: $(find apps/backend/.medusa/server -type f | wc -l) files"
+
+      - name: Deploy over SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          set -uo pipefail
+
+          port="${SSH_PORT:-22}"
+          target="${DEPLOY_PATH:-/srv/maxx/backend}"
+
+          # Report a missing secret as an annotation instead of a bare exit 1.
+          missing=()
+          [ -n "${SSH_HOST:-}" ] || missing+=("SSH_HOST")
+          [ -n "${SSH_USER:-}" ] || missing+=("SSH_USER")
+          [ -n "${SSH_PRIVATE_KEY:-}" ] || missing+=("SSH_PRIVATE_KEY")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Repository secret(s) not set: ${missing[*]} - add them under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+          install -m 700 -d ~/.ssh
+          # A key pasted with CRLF line endings is rejected by ssh, so normalise
+          # the line endings before anything else touches the file.
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if ! grep -q 'BEGIN .*PRIVATE KEY' ~/.ssh/deploy_key; then
+            echo "::error::SSH_PRIVATE_KEY does not contain a BEGIN ... PRIVATE KEY block."
+            exit 1
+          fi
+
+          echo "Deploying $SSH_USER@$SSH_HOST:$port ($target)"
+
+          # The server does not compile anything: this job already built the
+          # backend, so it ships `.medusa/server` (about 13 MB) down the same SSH
+          # connection and the release script unpacks it. BUILD_SHA lets the
+          # server refuse an artifact that was built from a different commit.
+          echo "$GITHUB_SHA" > apps/backend/.medusa/server/BUILD_SHA
+          echo "Shipping $(du -sh apps/backend/.medusa/server | cut -f1) build"
+
+          set -e
+          if tar -czf - -C apps/backend/.medusa server | ssh -i ~/.ssh/deploy_key -p "$port" \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=accept-new \
+              -o BatchMode=yes \
+              -o ConnectTimeout=20 \
+              "$SSH_USER@$SSH_HOST" "bash $target/deploy/deploy.sh --prebuilt" 2> ~/ssh.err; then
+            echo "Deploy finished"
+          else
+            status=$?
+            echo "::error::ssh exited with $status. Last lines of stderr:"
+            tail -n 20 ~/ssh.err || true
+            exit "$status"
+          fi

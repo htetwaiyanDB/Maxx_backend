@@ -1,0 +1,41 @@
+# systemd unit of the Maxx Medusa backend.
+#
+# Installed by deploy/setup-server.sh at /etc/systemd/system/maxx-backend.service
+# (the __PLACEHOLDERS__ are filled in by that script) and `systemctl enable`d, so
+# the backend comes back on its own after a reboot or a crash.
+#
+#   systemctl status maxx-backend
+#   journalctl -u maxx-backend -f
+
+[Unit]
+Description=Maxx Medusa backend
+Documentation=https://docs.medusajs.com
+After=network-online.target docker.service
+# PostgreSQL runs in Docker on this host, so the database has to be up first.
+Wants=network-online.target docker.service
+
+[Service]
+Type=simple
+User=__APP_USER__
+Group=__APP_USER__
+WorkingDirectory=__APP_DIR__/apps/backend/.medusa/server
+EnvironmentFile=__APP_DIR__/apps/backend/.env
+Environment=NODE_ENV=production
+Environment=PORT=__APP_PORT__
+# Only nginx should reach the app: port 9000 stays on loopback.
+Environment=HOST=127.0.0.1
+# The VPS has 1 GB of RAM (plus swap): bound the heap so a leak restarts this
+# one process instead of letting the kernel OOM-killer pick a victim.
+Environment=NODE_OPTIONS=--max-old-space-size=640
+ExecStart=__NPM__ run start
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+KillSignal=SIGTERM
+SyslogIdentifier=maxx-backend
+StandardOutput=journal
+StandardError=journal
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
