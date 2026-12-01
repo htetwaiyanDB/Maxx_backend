@@ -61,6 +61,21 @@ die() { printf "\n!! %s\n" "$*" >&2; exit 1; }
 [ -d "$APP_DIR/.git" ] || die "$APP_DIR is not a git checkout - run deploy/setup-server.sh first"
 [ -f "$ENV_FILE" ] || die "$ENV_FILE is missing - copy deploy/env.production.example and fill it in"
 
+# The file provider builds every upload and product-export URL from BACKEND_URL,
+# and the dashboard links to that value unchanged: a missing or loopback value
+# releases a build whose images and downloads point at the visitor's own machine.
+# Checked before anything is touched, so the build that is serving keeps running.
+env_value() {
+  sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed "s/^['\"]//;s/['\"]$//"
+}
+
+public_backend_url="$(env_value BACKEND_URL)"
+case "$public_backend_url" in
+  "" | *localhost* | *127.0.0.1* | *0.0.0.0*)
+    die "BACKEND_URL in $ENV_FILE must be this backend's public origin (e.g. https://apimedusa.winterarc.asia), found '${public_backend_url:-<unset>}'"
+    ;;
+esac
+
 # One deploy at a time: a second push while a build is running would fight over
 # the same output folder.
 exec 9>"$LOCK_FILE"

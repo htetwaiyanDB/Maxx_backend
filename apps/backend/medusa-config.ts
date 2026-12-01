@@ -1,6 +1,7 @@
 import { loadEnv, defineConfig } from '@medusajs/framework/utils'
 import { adminBrandingViteConfig } from './src/lib/admin-branding'
 import { assertMaxxRuntimeConfig } from './src/lib/maxx-config'
+import { resolveStaticFilesUrl } from './src/lib/public-file-url'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
@@ -50,6 +51,25 @@ module.exports = defineConfig({
   },
   modules: [
     ...emailNotificationModule,
+    // Uploads and product exports are linked to by absolute URLs that the file
+    // provider bakes from `backend_url` and the admin renders as-is. Medusa's
+    // default provider is registered without options, so it falls back to
+    // http://localhost:9000/static - declaring the module here is what makes
+    // those links point at the public host (BACKEND_URL) instead.
+    {
+      resolve: "@medusajs/medusa/file",
+      options: {
+        providers: [
+          {
+            resolve: "@medusajs/medusa/file-local",
+            id: "local",
+            options: {
+              backend_url: resolveStaticFilesUrl(process.env),
+            },
+          },
+        ],
+      },
+    },
     { resolve: "./src/modules/maxx" },
     {
       resolve: "@medusajs/medusa/settings",

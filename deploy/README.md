@@ -200,6 +200,12 @@ Everything is read from `/srv/maxx/backend/apps/backend/.env`. After changing it
 - Uploaded images live in `/srv/maxx/static` (the build's `static` folder is a
   symlink to it), so they survive a redeploy. They are served by nginx at
   `/static/...`.
+- `BACKEND_URL` must be the public origin (`https://apimedusa.winterarc.asia`).
+  Every upload and product export gets its absolute URL from it, and the
+  dashboard links to that URL unchanged. The file provider's own default is
+  `http://localhost:9000`, so a missing value makes every download and image
+  point at the visitor's own machine. `deploy.sh` refuses to release a build
+  whose `BACKEND_URL` is missing or a loopback address.
 - Email notifications are only enabled when both `SENDGRID_API_KEY` and
   `SENDGRID_FROM` are set.
 
