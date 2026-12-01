@@ -45,7 +45,19 @@ jobs:
       # Medusa generates `.medusa/types` during the build (git-ignored), and
       # without it `container.resolve()` is typed `unknown` in every route.
       - name: Build the backend
-        run: npm run build --workspace @dtc/backend
+        run: |
+          npm run build --workspace @dtc/backend
+
+          # A green step has to mean a usable build, not an early exit.
+          for artifact in \
+            apps/backend/.medusa/server/medusa-config.js \
+            apps/backend/.medusa/server/public/admin/index.html; do
+            if [ ! -f "$artifact" ]; then
+              echo "::error::the build did not produce $artifact"
+              exit 1
+            fi
+          done
+          echo "build output: $(find apps/backend/.medusa/server -type f | wc -l) files"
 
       - name: Deploy over SSH
         env:
