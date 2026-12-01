@@ -168,6 +168,25 @@ install_service() {
   systemctl enable "$SERVICE"
 }
 
+install_housekeeping() {
+  # journald grew to 2.8 GB on a 30 GB disk before this ceiling existed.
+  log "Installing the journald ceiling"
+  install -d -m 755 /etc/systemd/journald.conf.d
+  install -m 644 "$APP_DIR/deploy/systemd/journald-maxx.conf" \
+    /etc/systemd/journald.conf.d/maxx.conf
+  systemctl restart systemd-journald 2>/dev/null || true
+
+  # Weekly: vacuum the journal, drop build leftovers, cap the npm cache.
+  log "Installing the weekly housekeeping timer"
+  sed -e "s|__APP_DIR__|$APP_DIR|g" \
+    "$APP_DIR/deploy/systemd/maxx-prune.service" \
+    > /etc/systemd/system/maxx-prune.service
+  install -m 644 "$APP_DIR/deploy/systemd/maxx-prune.timer" \
+    /etc/systemd/system/maxx-prune.timer
+  systemctl daemon-reload
+  systemctl enable --now maxx-prune.timer
+}
+
 main() {
   install_packages
   install_node
@@ -188,6 +207,7 @@ main() {
   write_env
   install_nginx_site
   install_service
+  install_housekeeping
 
   if grep -q '__SET_ME__' "$APP_DIR/apps/backend/.env"; then
     log "DATABASE_URL is still a placeholder - edit $APP_DIR/apps/backend/.env"

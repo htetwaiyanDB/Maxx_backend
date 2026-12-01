@@ -1,0 +1,15 @@
+# Housekeeping unit of the Maxx backend host.
+#
+# Installed by deploy/setup-server.sh together with maxx-prune.timer, which runs
+# it once a week. It runs at the lowest CPU and IO priority so it never competes
+# with the store.
+
+[Unit]
+Description=Maxx backend housekeeping (journal, npm and apt caches, build leftovers)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash __APP_DIR__/deploy/prune.sh
+Nice=19
+IOSchedulingClass=idle

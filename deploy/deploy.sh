@@ -2,23 +2,20 @@
 #
 # Build and release the Maxx Medusa backend on the server.
 #
-# Runs on the VPS. Called by the GitHub Actions workflow over SSH, and safe to
-# run by hand:
+# Two modes, because a 1 GB VPS should not spend minutes compiling:
 #
-#   ssh root@<server> 'bash /srv/maxx/backend/deploy/deploy.sh'
+#   bash deploy/deploy.sh
+#       Manual deploy: pull, install, build here, migrate, restart.
 #
-# What it does, in order:
-#   1. pulls the branch (the repository is the source of truth for the server)
-#   2. installs dependencies
-#   3. builds the backend into apps/backend/.medusa/server, after moving the
-#      running build aside so a failed build can be rolled back
-#   4. re-points the build's `static` folder at the shared uploads directory and
-#      copies the environment file into it
-#   5. runs pending database migrations
-#   6. restarts the systemd unit and waits for /health on 127.0.0.1:$APP_PORT
+#   bash deploy/deploy.sh --prebuilt < build.tar.gz
+#       What the pipeline does. The build is compiled on the GitHub runner and
+#       piped in as a tar of `.medusa/server`, so this machine only unpacks ~13 MB,
+#       runs the migrations and restarts. Nothing is compiled locally.
 #
-# Any failure after step 3 restores the previous build and restarts the service,
-# so a bad push never leaves the store without a backend.
+# Both modes only install dependencies when `package-lock.json` changed, run the
+# heavy steps at the lowest CPU/IO priority so the live API keeps its share of the
+# box, clean up their own leftovers, and put the previous build back if the build,
+# the migrations or the health check fail.
 
 set -Eeuo pipefail
 
@@ -31,16 +28,31 @@ APP_PORT="${APP_PORT:-9000}"
 BRANCH="${BRANCH:-main}"
 SERVICE="${SERVICE:-maxx-backend}"
 HEALTH_TRIES="${HEALTH_TRIES:-60}"
-# V8 sizes its default heap from the machine's RAM, and this VPS has 1 GB, which
-# is not enough for `tsc` plus the admin Vite build. The cap is raised explicitly
-# so the build can use the swap that deploy/setup-server.sh creates.
-BUILD_HEAP_MB="${BUILD_HEAP_MB:-3072}"
+# Only used by the local build path. V8 sizes its default heap from the physical
+# RAM (1 GB here) and aborts mid-build without this; 2 GB is enough for `tsc` plus
+# the admin bundle while keeping the swap working set small.
+BUILD_HEAP_MB="${BUILD_HEAP_MB:-2048}"
+
+PREBUILT=0
+if [ "${1:-}" = "--prebuilt" ]; then
+  PREBUILT=1
+fi
 
 BACKEND_DIR="$APP_DIR/apps/backend"
-BUILD_DIR="$BACKEND_DIR/.medusa/server"
-PREVIOUS_BUILD_DIR="$BACKEND_DIR/.medusa/server.previous"
+MEDUSA_DIR="$BACKEND_DIR/.medusa"
+BUILD_DIR="$MEDUSA_DIR/server"
+INCOMING_DIR="$MEDUSA_DIR/.incoming"
+PREVIOUS_BUILD_DIR="$MEDUSA_DIR/server.previous"
 ENV_FILE="$BACKEND_DIR/.env"
+LOCK_STAMP="$MEDUSA_DIR/package-lock.sha"
 LOCK_FILE="/var/lock/maxx-backend-deploy.lock"
+
+# Compiling and installing must never starve the running store or PostgreSQL, so
+# every heavy command runs at the lowest scheduling and IO priority.
+LOW_PRIORITY=(nice -n 19)
+if command -v ionice >/dev/null 2>&1; then
+  LOW_PRIORITY=(nice -n 19 ionice -c 3)
+fi
 
 log() { printf "\n==> %s\n" "$*"; }
 die() { printf "\n!! %s\n" "$*" >&2; exit 1; }
@@ -122,33 +134,108 @@ ensure_certificate() {
   bash "$APP_DIR/deploy/enable-ssl.sh" || log "TLS step skipped (see the message above)"
 }
 
+receive_build() {
+  # Reads the tar the pipeline pipes into this script. Done before the pull so
+  # the sender is not left blocking while npm works, and into a scratch folder so
+  # a broken upload can never touch the build that is currently serving.
+  log "Receiving the build from the pipeline"
+  rm -rf "$INCOMING_DIR"
+  mkdir -p "$INCOMING_DIR"
+  if ! tar -xzf - -C "$INCOMING_DIR"; then
+    rm -rf "$INCOMING_DIR"
+    die "could not read the build archive from stdin - run the script without --prebuilt to build here"
+  fi
+  if [ ! -f "$INCOMING_DIR/server/medusa-config.js" ]; then
+    rm -rf "$INCOMING_DIR"
+    die "the uploaded archive does not contain a medusa build"
+  fi
+}
+
+verify_build_matches_head() {
+  # The pipeline writes the commit it built into the archive; releasing a build
+  # from another commit would pair new code with old migrations.
+  local want have
+  want="$(git rev-parse HEAD)"
+  have="$(cat "$INCOMING_DIR/server/BUILD_SHA" 2>/dev/null || true)"
+  if [ -n "$have" ] && [ "$have" != "$want" ]; then
+    rm -rf "$INCOMING_DIR"
+    die "the pipeline built $have but the server is on $want - push again"
+  fi
+}
+
+ensure_dependencies() {
+  # 900 MB of node_modules do not need to be rewritten on every push. The
+  # lockfile hash is the whole answer to "did the dependency tree change".
+  local stamp
+  stamp="$(sha256sum "$APP_DIR/package-lock.json" | cut -d" " -f1)"
+
+  if [ -d "$APP_DIR/node_modules" ] && [ -f "$LOCK_STAMP" ] \
+     && [ "$(cat "$LOCK_STAMP")" = "$stamp" ]; then
+    log "Dependencies unchanged, skipping npm ci"
+    return
+  fi
+
+  log "Installing dependencies"
+  if ! "${LOW_PRIORITY[@]}" npm ci --no-audit --no-fund --prefer-offline; then
+    log "npm ci failed, falling back to npm install"
+    "${LOW_PRIORITY[@]}" npm install --no-audit --no-fund
+  fi
+  printf "%s" "$stamp" > "$LOCK_STAMP"
+}
+
+cleanup_after_success() {
+  # Everything here is regenerated on demand, so a successful release leaves no
+  # build copies behind. `keep-size` is what the disk looks like afterwards.
+  log "Cleaning up build leftovers"
+  rm -rf "$PREVIOUS_BUILD_DIR" "$INCOMING_DIR" "$MEDUSA_DIR/admin"
+  # Vite caches of the local build path; the pipeline build never uses them.
+  rm -rf "$MEDUSA_DIR/cache" "$MEDUSA_DIR/client"
+  df -h / | awk 'NR == 2 { printf "   disk: %s used of %s (%s)\n", $3, $2, $5 }'
+}
+
+
+# The upload comes first: it is already waiting in the pipe, and doing it before
+# the long steps means a truncated archive aborts before anything is changed.
+if [ "$PREBUILT" = 1 ]; then
+  receive_build
+fi
+
 log "Deploying origin/$BRANCH into $APP_DIR"
 git fetch --prune origin "$BRANCH"
 git checkout -B "$BRANCH" "origin/$BRANCH" --quiet
 git reset --hard "origin/$BRANCH" --quiet
 git --no-pager log -1 --pretty="   %h %s"
 
-log "Installing dependencies"
-if ! npm ci --no-audit --no-fund; then
-  log "npm ci failed, falling back to npm install"
-  npm install --no-audit --no-fund
+if [ "$PREBUILT" = 1 ]; then
+  verify_build_matches_head
 fi
 
-log "Building the backend (a few minutes on a small server)"
+ensure_dependencies
+
+# The running build is moved aside before anything replaces it, so every failure
+# from here on has something to fall back to.
+rm -rf "$PREVIOUS_BUILD_DIR"
 if [ -d "$BUILD_DIR" ]; then
-  rm -rf "$PREVIOUS_BUILD_DIR"
   mv "$BUILD_DIR" "$PREVIOUS_BUILD_DIR"
 fi
 
-if ! ( cd "$BACKEND_DIR" && NODE_OPTIONS="--max-old-space-size=$BUILD_HEAP_MB" "$(medusa_bin)" build ); then
-  restore_previous_build
-  die "the backend build failed - the previous build is running again"
+if [ "$PREBUILT" = 1 ]; then
+  log "Installing the build from the pipeline"
+  mv "$INCOMING_DIR/server" "$BUILD_DIR"
+  rmdir "$INCOMING_DIR" 2>/dev/null || true
+else
+  log "Building the backend (a few minutes on this server)"
+  if ! ( cd "$BACKEND_DIR" && NODE_OPTIONS="--max-old-space-size=$BUILD_HEAP_MB" \
+         "${LOW_PRIORITY[@]}" "$(medusa_bin)" build ); then
+    restore_previous_build
+    die "the backend build failed - the previous build is running again"
+  fi
 fi
 
 prepare_runtime
 
 log "Running database migrations"
-if ! ( cd "$BACKEND_DIR" && "$(medusa_bin)" db:migrate ); then
+if ! ( cd "$BACKEND_DIR" && "${LOW_PRIORITY[@]}" "$(medusa_bin)" db:migrate ); then
   restore_previous_build
   die "db:migrate failed - the previous build is running again"
 fi
@@ -164,7 +251,8 @@ if ! wait_for_health; then
   die "the new build never answered /health - the previous build is running again"
 fi
 
-rm -rf "$PREVIOUS_BUILD_DIR"
+cleanup_after_success
 ensure_certificate
 
 log "$APP_NAME deployed: $(git rev-parse --short HEAD) is live on port $APP_PORT"
+

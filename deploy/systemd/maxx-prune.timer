@@ -1,0 +1,20 @@
+# Weekly timer for the Maxx backend housekeeping unit.
+#
+# Installed by deploy/setup-server.sh at /etc/systemd/system/maxx-prune.timer and
+# enabled with `systemctl enable --now maxx-prune.timer`.
+#
+#   systemctl list-timers maxx-prune.timer
+#   journalctl -u maxx-prune.service
+
+[Unit]
+Description=Weekly housekeeping for the Maxx backend host
+
+[Timer]
+OnCalendar=weekly
+# Spread the work so it does not land on the same minute as unattended-upgrades.
+RandomizedDelaySec=1h
+# Run on the next boot if the machine was off when the timer was due.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
