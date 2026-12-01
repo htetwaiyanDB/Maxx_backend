@@ -76,15 +76,15 @@ ensure_swap() {
   # RAM + swap before the first build.
   local swap_kb
   swap_kb="$(awk '/^SwapTotal/ {print $2}' /proc/meminfo)"
-  if [ "$swap_kb" -ge 4194304 ]; then
+  if [ "$swap_kb" -ge 6291456 ]; then
     log "Swap: $((swap_kb / 1024)) MB, nothing to do"
     return
   fi
 
-  log "Adding 2 GB of swap for the build"
+  log "Adding a 4 GB swap file for the build"
   if [ ! -f /swapfile-maxx ]; then
-    fallocate -l 2G /swapfile-maxx \
-      || dd if=/dev/zero of=/swapfile-maxx bs=1M count=2048 status=none
+    fallocate -l 4G /swapfile-maxx \
+      || dd if=/dev/zero of=/swapfile-maxx bs=1M count=4096 status=none
     chmod 600 /swapfile-maxx
     mkswap /swapfile-maxx >/dev/null
   fi

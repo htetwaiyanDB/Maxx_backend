@@ -155,11 +155,19 @@ Everything is read from `/srv/maxx/backend/apps/backend/.env`. After changing it
 
 ## Sizing
 
-The VPS has 1 GB of RAM, 4 GB of swap, 2 vCPU. The runtime is fine; the build is
-the memory-hungry part, which is why `setup-server.sh` tops the swap up to 4 GB
-and the unit starts Node with `--max-old-space-size=640`. If `npm ci` or the
-build gets killed by the OOM killer (`dmesg | grep -i oom`), add more swap the
-same way (`/swapfile-maxx`).
+The VPS has 1 GB of RAM, 2 vCPU and - after `setup-server.sh` - a 6 GB swap total
+(the 2 GB `/swapfile` it came with plus a 4 GB `/swapfile-maxx`). The runtime is
+comfortable; the build is the memory-hungry part, which is why:
+
+- `deploy/deploy.sh` builds with `NODE_OPTIONS=--max-old-space-size=3072`
+  (override with `BUILD_HEAP_MB`), because V8 sizes its default heap from the
+  physical RAM and would otherwise abort with
+  `Reached heap limit Allocation failed`;
+- the systemd unit starts Node with `--max-old-space-size=640`, so a leak
+  restarts this one process instead of starving PostgreSQL.
+
+If `npm ci` or the build still gets killed (`dmesg | grep -i oom`), add more swap
+the same way (`/swapfile-maxx`) or build in CI and copy the output over.
 
 ## Troubleshooting
 

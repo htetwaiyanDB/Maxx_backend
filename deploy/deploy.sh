@@ -31,6 +31,10 @@ APP_PORT="${APP_PORT:-9000}"
 BRANCH="${BRANCH:-main}"
 SERVICE="${SERVICE:-maxx-backend}"
 HEALTH_TRIES="${HEALTH_TRIES:-60}"
+# V8 sizes its default heap from the machine's RAM, and this VPS has 1 GB, which
+# is not enough for `tsc` plus the admin Vite build. The cap is raised explicitly
+# so the build can use the swap that deploy/setup-server.sh creates.
+BUILD_HEAP_MB="${BUILD_HEAP_MB:-3072}"
 
 BACKEND_DIR="$APP_DIR/apps/backend"
 BUILD_DIR="$BACKEND_DIR/.medusa/server"
@@ -132,7 +136,7 @@ if [ -d "$BUILD_DIR" ]; then
   mv "$BUILD_DIR" "$PREVIOUS_BUILD_DIR"
 fi
 
-if ! ( cd "$BACKEND_DIR" && "$(medusa_bin)" build ); then
+if ! ( cd "$BACKEND_DIR" && NODE_OPTIONS="--max-old-space-size=$BUILD_HEAP_MB" "$(medusa_bin)" build ); then
   restore_previous_build
   die "the backend build failed - the previous build is running again"
 fi
