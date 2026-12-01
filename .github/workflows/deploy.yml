@@ -55,20 +55,43 @@ jobs:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
         run: |
-          set -euo pipefail
-          : "${SSH_HOST:?add the SSH_HOST repository secret}"
-          : "${SSH_USER:?add the SSH_USER repository secret}"
-          : "${SSH_PRIVATE_KEY:?add the SSH_PRIVATE_KEY repository secret}"
+          set -uo pipefail
 
           port="${SSH_PORT:-22}"
           target="${DEPLOY_PATH:-/srv/maxx/backend}"
 
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
+          # Report a missing secret as an annotation instead of a bare exit 1.
+          missing=()
+          [ -n "${SSH_HOST:-}" ] || missing+=("SSH_HOST")
+          [ -n "${SSH_USER:-}" ] || missing+=("SSH_USER")
+          [ -n "${SSH_PRIVATE_KEY:-}" ] || missing+=("SSH_PRIVATE_KEY")
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Repository secret(s) not set: ${missing[*]} - add them under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
 
-          ssh -i ~/.ssh/deploy_key -p "$port" \
-            -o StrictHostKeyChecking=accept-new \
-            -o BatchMode=yes \
-            -o ConnectTimeout=20 \
-            "$SSH_USER@$SSH_HOST" "bash $target/deploy/deploy.sh"
+          install -m 700 -d ~/.ssh
+          # A key pasted with CRLF line endings is rejected by ssh, so normalise
+          # the line endings before anything else touches the file.
+          printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          if ! grep -q 'BEGIN .*PRIVATE KEY' ~/.ssh/deploy_key; then
+            echo "::error::SSH_PRIVATE_KEY does not contain a BEGIN ... PRIVATE KEY block."
+            exit 1
+          fi
+
+          echo "Deploying $SSH_USER@$SSH_HOST:$port ($target)"
+          set -e
+          if ssh -i ~/.ssh/deploy_key -p "$port" \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=accept-new \
+              -o BatchMode=yes \
+              -o ConnectTimeout=20 \
+              "$SSH_USER@$SSH_HOST" "bash $target/deploy/deploy.sh" 2> ~/ssh.err; then
+            echo "Deploy finished"
+          else
+            status=$?
+            echo "::error::ssh exited with $status. Last lines of stderr:"
+            tail -n 20 ~/ssh.err || true
+            exit "$status"
+          fi
