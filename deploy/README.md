@@ -55,11 +55,16 @@ request.
 ## CD: every push to `main` deploys
 
 `.github/workflows/deploy.yml` runs on each push to `main`: it installs
-dependencies, type-checks the backend, then SSHes into the server and runs
-`/srv/maxx/backend/deploy/deploy.sh`. That script pulls the branch, installs,
-builds, migrates, restarts the unit and waits for `/health`; if any step fails it
-puts the previous build back and restarts it, so a bad push cannot leave the
-store without an API.
+dependencies, builds the backend with the same `medusa build` the server runs,
+then SSHes into the server and runs `/srv/maxx/backend/deploy/deploy.sh`. That
+script pulls the branch, installs, builds, migrates, restarts the unit and waits
+for `/health`; if any step fails it puts the previous build back and restarts it,
+so a bad push cannot leave the store without an API.
+
+The CI build is a pre-flight, not the release: it is the only check that is
+faithful to production, because `medusa build` first generates `.medusa/types`
+(git-ignored) - a plain `tsc --noEmit` on a fresh clone types every
+`container.resolve()` as `unknown` and fails on code that builds fine.
 
 ### Repository secrets to add
 

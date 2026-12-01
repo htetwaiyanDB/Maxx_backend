@@ -40,8 +40,12 @@ jobs:
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 
-      - name: Type-check the backend
-        run: npx tsc --noEmit -p apps/backend/tsconfig.json
+      # Same command the server runs, so a commit that type-checks here cannot
+      # fail there. It has to be the real build rather than `tsc --noEmit`:
+      # Medusa generates `.medusa/types` during the build (git-ignored), and
+      # without it `container.resolve()` is typed `unknown` in every route.
+      - name: Build the backend
+        run: npm run build --workspace @dtc/backend
 
       - name: Deploy over SSH
         env:
