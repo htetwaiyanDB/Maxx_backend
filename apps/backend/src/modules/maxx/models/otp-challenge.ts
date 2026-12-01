@@ -3,7 +3,7 @@ import { model } from "@medusajs/framework/utils"
 const OtpChallenge = model.define("maxx_otp_challenge", {
   id: model.id().primaryKey(),
   phone_number: model.text(),
-  code_hash: model.text(),
+  code_hash: model.text().nullable(),
   purpose: model.text(),
   attempts: model.number().default(0),
   max_attempts: model.number().default(5),

@@ -1,4 +1,5 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { adminOrderExportOptions, parseAdminOrderListQuery } from "../../../../../lib/maxx-admin-orders"
 import { MAXX_MODULE } from "../../../../../modules/maxx"
 import { requireStaff } from "../../helpers"
 
@@ -8,14 +9,28 @@ function csv(value: unknown) {
   return `"${text.replace(/"/g, '""')}"`
 }
 
+/**
+ * CSV export of the staff order list. It accepts the same filters as
+ * `GET /admin/maxx/orders`, so exporting what the dashboard shows is one URL: a
+ * status or date the list route rejects is a 400 here too, never a silently
+ * unfiltered file.
+ */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!requireStaff(req, res, "ADMIN")) return
+
+  const parsed = parseAdminOrderListQuery(req.query as Record<string, unknown>, adminOrderExportOptions())
+  if (!parsed.ok) return res.status(400).json({ code: parsed.code })
+
   const service = req.scope.resolve(MAXX_MODULE)
-  const orders = await service.listMaxxOrders({}, { take: 10000, order: { created_at: "DESC" } })
+  const orders = await service.listMaxxOrders(
+    parsed.query.filter as Parameters<typeof service.listMaxxOrders>[0],
+    { take: parsed.query.take, order: parsed.query.order }
+  )
   const lines = [
-    ["order_id", "created_at", "order_status", "payment_status", "delivery_status", "customer_name", "region", "township", "subtotal_mmk", "discount_mmk", "delivery_fee_mmk", "total_mmk"].join(","),
-    ...orders.map((order: Record<string, any>) => [order.display_id, order.created_at, order.order_status, order.payment_status, order.delivery_status, order.customer_name, order.region, order.township, order.subtotal_mmk, order.discount_mmk, order.delivery_fee_mmk, order.total_mmk].map(csv).join(",")),
+    ["order_id", "created_at", "order_status", "payment_status", "delivery_status", "customer_name", "phone_number", "region", "township", "subtotal_mmk", "discount_mmk", "delivery_fee_mmk", "total_mmk"].join(","),
+    ...orders.map((order: Record<string, any>) => [order.display_id, order.created_at, order.order_status, order.payment_status, order.delivery_status, order.customer_name, order.phone_number, order.region, order.township, order.subtotal_mmk, order.discount_mmk, order.delivery_fee_mmk, order.total_mmk].map(csv).join(",")),
   ]
+
   res.setHeader("content-type", "text/csv; charset=utf-8")
   res.setHeader("content-disposition", "attachment; filename=maxx-orders.csv")
   res.send(`\uFEFF${lines.join("\r\n")}`)

@@ -4,29 +4,43 @@ import type MaxxModuleService from "../service"
 import { generateOtpCode, hashOtpCode, matchesOtpCode } from "./code"
 import {
   OTP_CHALLENGE_TTL_MINUTES,
+  OTP_CODE_LENGTH,
   OTP_MAX_ATTEMPTS,
   OTP_MAX_SENDS_PER_HOUR,
   OTP_RESEND_COOLDOWN_SECONDS,
   type OtpPurpose,
 } from "./constants"
-import type { SmsProvider } from "./providers/types"
+import { isRemoteOtpProvider } from "./providers/types"
+import type { OtpProvider, RemoteOtpProvider } from "./providers/types"
+import {
+  isOtpConsoleEchoEnabled,
+  renderDelegatedOtpTerminalBlock,
+  renderOtpTerminalBlock,
+  writeOtpEchoFile,
+} from "./providers/console-echo"
 
 /**
  * Generates, stores, delivers and checks SMS one-time codes.
  *
- * Only a keyed hash of the code is persisted, the plain code exists in memory
- * for the length of one `sendOtp` call and is handed to the `SmsProvider`
- * (which either logs it in mock mode or delivers it). Verification compares the
- * submitted code against the stored hash, so the database never holds a usable
- * code and the API never returns one.
+ * With an `SmsProvider` (`mock`, `smspoh`) only a keyed hash of the code is
+ * persisted: the plain code exists in memory for the length of one `sendOtp`
+ * call and is handed to the provider, and verification compares the submitted
+ * code against the stored hash.
+ *
+ * A `RemoteOtpProvider` (`smspoh-verify`) owns the code instead: the gateway
+ * generates it, so nothing is hashed here - the challenge stores the gateway
+ * request id in `metadata` and verification asks the gateway. That is the only
+ * mode that delivers a usable code while the SMSPoh account is on the demo
+ * plan, where the plain send API replaces every body with "This is a test
+ * message from SMSPoh".
  */
 
 const HOUR_IN_MS = 60 * 60 * 1000
 
 export type OtpServiceDependencies = {
   service: MaxxModuleService
-  /** Required for `sendOtp`; verification only needs the database. */
-  provider?: SmsProvider
+  /** Required for `sendOtp`; verification needs it when the provider owns the code. */
+  provider?: OtpProvider
   logger?: Logger
 }
 
@@ -71,7 +85,7 @@ export type VerifyOtpResult = {
 
 export class OtpService {
   private readonly service: MaxxModuleService
-  private readonly provider?: SmsProvider
+  private readonly provider?: OtpProvider
   private readonly logger?: Logger
 
   constructor(dependencies: OtpServiceDependencies) {
@@ -99,6 +113,12 @@ export class OtpService {
 
     await this.assertSendAllowed(phoneNumber, purpose)
     await this.supersedeOpenChallenges(phoneNumber, purpose)
+
+    // A gateway-owned OTP (SMSPoh Verify) never sees a locally generated code,
+    // so it takes its own path: no hash to store, the request id goes instead.
+    if (isRemoteOtpProvider(provider)) {
+      return this.sendRemoteOtp(provider, phoneNumber, purpose, input)
+    }
 
     const code = generateOtpCode()
     const expiresAt = new Date(Date.now() + OTP_CHALLENGE_TTL_MINUTES * 60 * 1000)
@@ -130,6 +150,22 @@ export class OtpService {
       throw error
     }
 
+    // A real provider (e.g. `smspoh`) sends the SMS and never logs the code, so
+    // local development would have nothing to read off the terminal. Echo the
+    // delivered code when running outside production so the flow stays testable
+    // without a phone. `mock` already printed it, so it is skipped here.
+    if (provider.name !== "mock" && isOtpConsoleEchoEnabled()) {
+      const echo = {
+        to: phoneNumber,
+        code,
+        purpose,
+        expires_at: expiresAt,
+        expires_in_minutes: OTP_CHALLENGE_TTL_MINUTES,
+      }
+      this.logger?.info(renderOtpTerminalBlock(echo))
+      writeOtpEchoFile(echo)
+    }
+
     return {
       id: record.id,
       phone_number: record.phone_number,
@@ -140,6 +176,81 @@ export class OtpService {
       resend_after_seconds: OTP_RESEND_COOLDOWN_SECONDS,
       provider: delivery.provider,
       message_id: delivery.message_id,
+    }
+  }
+
+  /**
+   * Gateway-owned OTP: SMSPoh generates the digits, so the row keeps no hash -
+   * the request id in `metadata` is what verification needs. A refused request
+   * deletes the challenge, exactly like a failed send.
+   */
+  private async sendRemoteOtp(
+    provider: RemoteOtpProvider,
+    phoneNumber: string,
+    purpose: OtpPurpose,
+    input: SendOtpInput
+  ): Promise<SendOtpResult> {
+    const expiresAt = new Date(Date.now() + OTP_CHALLENGE_TTL_MINUTES * 60 * 1000)
+    const created = await this.service.createOtpChallenges({
+      phone_number: phoneNumber,
+      code_hash: null,
+      purpose,
+      max_attempts: OTP_MAX_ATTEMPTS,
+      expires_at: expiresAt,
+      verified_at: null,
+      is_used: false,
+      ip_address: input.ip_address ?? null,
+      device_id: input.device_id ?? null,
+      metadata: { provider: provider.name, channel: "sms" },
+    })
+    const record = Array.isArray(created) ? created[0] : created
+
+    let requested
+    try {
+      requested = await provider.requestOtp({
+        to: phoneNumber,
+        ttl_seconds: OTP_CHALLENGE_TTL_MINUTES * 60,
+        code_length: OTP_CODE_LENGTH,
+        max_attempts: OTP_MAX_ATTEMPTS,
+      })
+    } catch (error) {
+      await this.discardChallenge(record.id)
+      throw error
+    }
+
+    await this.service.updateOtpChallenges({
+      id: record.id,
+      metadata: {
+        provider: provider.name,
+        channel: "sms",
+        provider_request_id: requested.request_id,
+      },
+    })
+
+    // There is no code to echo - the gateway keeps it - so the dev line only
+    // records which gateway request a customer has to answer.
+    if (isOtpConsoleEchoEnabled()) {
+      this.logger?.info(
+        renderDelegatedOtpTerminalBlock({
+          to: phoneNumber,
+          purpose,
+          provider: provider.name,
+          request_id: requested.request_id,
+          expires_at: expiresAt,
+        })
+      )
+    }
+
+    return {
+      id: record.id,
+      phone_number: record.phone_number,
+      purpose: record.purpose as OtpPurpose,
+      attempts: record.attempts,
+      max_attempts: record.max_attempts,
+      expires_at: new Date(record.expires_at).toISOString(),
+      resend_after_seconds: OTP_RESEND_COOLDOWN_SECONDS,
+      provider: requested.provider,
+      message_id: null,
     }
   }
 
@@ -204,14 +315,15 @@ export class OtpService {
     const attemptsBefore = challenge.attempts
     const attempts = attemptsBefore + 1
 
-    if (
-      !matchesOtpCode({
-        code: input.code,
-        phone_number: phoneNumber,
-        purpose: challenge.purpose,
-        hash: challenge.code_hash,
-      })
-    ) {
+    const codeAccepted = await this.checkSubmittedCode({
+      code_hash: challenge.code_hash,
+      purpose: challenge.purpose,
+      metadata: challenge.metadata,
+      phone_number: phoneNumber,
+      code: input.code,
+    })
+
+    if (!codeAccepted) {
       await this.service.updateOtpChallenges({ id: challenge.id, attempts })
 
       const remaining = Math.max(challenge.max_attempts - attempts, 0)
@@ -242,6 +354,51 @@ export class OtpService {
       verified_at: verifiedAt.toISOString(),
       attempts_before: attemptsBefore,
     }
+  }
+
+  /**
+   * Two ways to accept a code: compare it with the stored hash when this backend
+   * generated it, or ask the gateway when it owns the code (`smspoh-verify`).
+   * A wrong code returns `false` so the caller counts the attempt; a challenge
+   * that cannot be checked at all is a configuration error, not a wrong code.
+   */
+  private async checkSubmittedCode(input: {
+    code_hash: string | null
+    purpose: string
+    metadata: unknown
+    phone_number: string
+    code: string
+  }): Promise<boolean> {
+    const providerRequestId = readProviderRequestId(input.metadata)
+
+    if (providerRequestId) {
+      const provider = this.provider
+      if (!isRemoteOtpProvider(provider)) {
+        throw new MedusaError(
+          MedusaError.Types.UNEXPECTED_STATE,
+          "This SMS code was issued by an OTP gateway that is no longer configured. Restore OTP_PROVIDER to the provider that sent it, or request a new code.",
+          "OTP_PROVIDER_MISMATCH"
+        )
+      }
+
+      const result = await provider.verifyOtp({ request_id: providerRequestId, code: input.code })
+      return result.verified
+    }
+
+    if (typeof input.code_hash !== "string" || input.code_hash.length === 0) {
+      throw new MedusaError(
+        MedusaError.Types.UNEXPECTED_STATE,
+        "This SMS challenge has no code to check. Request a new code.",
+        "OTP_CHALLENGE_NOT_VERIFIABLE"
+      )
+    }
+
+    return matchesOtpCode({
+      code: input.code,
+      phone_number: input.phone_number,
+      purpose: input.purpose as OtpPurpose,
+      hash: input.code_hash,
+    })
   }
 
   /** 60 second cooldown plus a hard hourly cap per phone number and purpose. */
@@ -310,4 +467,19 @@ export class OtpService {
       )
     }
   }
+}
+
+/**
+ * The gateway request id stored by `smspoh-verify`. `metadata` is free-form
+ * jsonb, so it is read defensively: anything that is not a non-empty string
+ * means "this challenge was not issued by a gateway".
+ */
+function readProviderRequestId(metadata: unknown): string | null {
+  if (!metadata || typeof metadata !== "object") {
+    return null
+  }
+
+  const value = (metadata as Record<string, unknown>).provider_request_id
+
+  return typeof value === "string" && value.length > 0 ? value : null
 }

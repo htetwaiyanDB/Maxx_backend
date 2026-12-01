@@ -16,9 +16,13 @@ The migration has already been generated in `src/modules/maxx/migrations`. Run `
 Set `OTP_PROVIDER` to choose how the one-time code is delivered:
 
 - `mock` (default) - no external call is made. `OtpService` generates a 6-digit code, stores only its HMAC-SHA256 hash, and `MockSmsProvider` writes `[MOCK OTP] Phone: +959... | OTP: 123456 | Purpose: login | Expires at: ...` to the backend log. Nothing is charged and no SMS is sent. Mock mode is refused when `NODE_ENV=production`, so a deployed backend cannot fall back to logging codes.
-- `twilio` - sends a real SMS through the Twilio Programmable Messaging API. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and one sender identity (`TWILIO_FROM_NUMBER` or `TWILIO_MESSAGING_SERVICE_SID`). The destination country must be enabled for SMS on the Twilio account; an unverified trial recipient answers `OTP_RECIPIENT_NOT_VERIFIED` and a blocked region answers `OTP_COUNTRY_NOT_SUPPORTED`.
+- `smspoh` - sends a real SMS through the [SMSPoh v3 REST API](https://smspoh.com/developers/restful-sms-api-specification). Set `SMSPOH_API_KEY`, `SMSPOH_API_SECRET` and `SMSPOH_SENDER_ID` (plus optional `SMSPOH_BASE_URL`). The number is posted as `959...`, the message carries the code, and the account's sender id is case-sensitive: a rejected credential answers `SMS_OTP_NOT_CONFIGURED`, an unusable number answers `OTP_INVALID_PHONE_NUMBER`, and an empty SMS balance answers `OTP_PROVIDER_ERROR`. The sender id must be approved on the account - Free/unverified accounts only get the demo ids (`SMSPohTest`, `SMSPoh Demo`), for which SMSPoh replaces the body with `This is a test message from SMSPoh`, and any other id is refused inside an HTTP 200 as `{ "messages": [ { "status": false, "message": "Invalid Sender ID" } ] }` (reported as `SMS_OTP_NOT_CONFIGURED`, never as a delivered SMS).
+- `smspoh-verify` - the [SMSPoh Verify (OTP) API](https://smspoh.com/developers/verify-api): SMSPoh generates the digits, sends them, and checks them. The challenge keeps only the gateway `requestId` (`metadata.provider_request_id`), `code_hash` stays null, and verification is a `POST /api/otp/verify` round trip. This is the only mode that delivers a usable code while the SMSPoh account is still Free/unverified, where the send API replaces the body with `This is a test message from SMSPoh`; in exchange SMSPoh owns the code and fixes the text (`Your Test OTP is 123456` plus the demo footer), so `template` and `SMSPOH_BRAND` are ignored on the demo plan. Errors: a wrong code answers `OTP_INVALID_CODE` and counts an attempt, a stale request id answers `OTP_EXPIRED`, a rejected credential `SMS_OTP_NOT_CONFIGURED`, an outage `OTP_PROVIDER_UNAVAILABLE`.
 
-The code is generated and verified by this backend, never by the SMS provider, so swapping Twilio for SMSPoh, Vonage or a gateway means adding one `SmsProvider` implementation and registering it in `src/modules/maxx/otp/providers/index.ts`. `code_hash` is an HMAC keyed with `OTP_HASH_SECRET` (falling back to `JWT_SECRET`) over `phone:purpose:code`, so a leaked hash cannot be brute-forced or replayed for another number or purpose.
+
+With `mock` and `smspoh` every delivered code is also printed to the backend terminal as `[OTP] Phone: ... | OTP: ... | Purpose: ... | Expires at: ...` so the flow can be finished locally while a real SMS is still sent. This terminal echo is controlled by `OTP_CONSOLE_ECHO` (default on outside production) and is always disabled when `NODE_ENV=production`. The `mock` provider keeps its distinct `[MOCK OTP]` line. `smspoh-verify` cannot echo anything: the gateway generates the digits, so its `[OTP]` line reports the gateway request id instead of a code. Both lines are logged at the `info` level, which the default `LOG_LEVEL=http` includes; if you set `LOG_LEVEL` to `warn` or `error` the code will not be printed.
+
+The code is generated and verified by this backend, never by the SMS provider, so swapping SMSPoh for another gateway means adding one `SmsProvider` implementation and registering it in `src/modules/maxx/otp/providers/index.ts`. `smspoh-verify` is the exception: SMSPoh generates the code, so `code_hash` stays null and `metadata.provider_request_id` holds the gateway id used to check it. For the other two providers `code_hash` is an HMAC keyed with `OTP_HASH_SECRET` (falling back to `JWT_SECRET`) over `phone:purpose:code`, so a leaked hash cannot be brute-forced or replayed for another number or purpose.
 
 ## Domain notes
 
@@ -89,13 +93,41 @@ const me = await fetch(`${backendUrl}/store/customers/me`, {
 
 `verified.token` is a customer JWT signed with the backend `JWT_SECRET`, so it works anywhere a Medusa customer token does (`GET /store/customers/me`, carts, orders, after-sales). Store it in memory or `localStorage` and send it as `Authorization: Bearer <token>`. Errors answer with `{ "code": "OTP_...", "message": "..." }`, which the storefront maps to Burmese and English copy.
 
-With `OTP_PROVIDER=mock` the `code` to submit is printed by the backend that served the request:
+With `OTP_PROVIDER=mock` the `code` to submit is printed by the backend that served the request, framed by `=` rules so it is easy to spot among Medusa's job and boot output:
 
 ```text
+info:    ===================================================================================================================
 info:    [MOCK OTP] Phone: +959123456789 | OTP: 246810 | Purpose: login | Expires at: 2026-11-27T10:05:00.000Z
+info:    ===================================================================================================================
 ```
 
-Copy it from the terminal running `npm run backend:dev` into the verify call. It is never returned by the API, so browser tests read it from the server log just like a real SMS would be read from the phone. If the backend output is redirected, grep the log for `MOCK OTP`.
+With a real provider (`OTP_PROVIDER=smspoh`) the same code is echoed as an `[OTP]` block outside production, so it can be copied from the terminal without reading the SMS. `OTP_PROVIDER=smspoh-verify` prints the gateway request id instead of a code, because SMSPoh keeps the digits:
+
+```text
+info:    ==========================================================================================================
+info:    [OTP] Phone: +959123456789 | OTP: 246810 | Purpose: login | Expires at: 2026-11-27T10:05:00.000Z
+info:    ==========================================================================================================
+```
+With `OTP_PROVIDER=smspoh-verify` there is no code to copy - the phone is the only place it exists - and the line proves the gateway took the request:
+
+```text
+info:    ======================================================================================================================
+info:    [OTP] Phone: +959123456789 | Provider: smspoh-verify (code generated by the gateway) | Request: 5954182 | Purpose: login | Expires at: 2026-12-01T15:45:10.000Z
+info:    ======================================================================================================================
+```
+
+
+
+Copy it from the terminal running `npm run backend:dev` into the verify call. It is never returned by the API, so browser tests read it from the server log just like a real SMS would be read from the phone.
+
+Every code is also mirrored to a gitignored dev file so it stays readable after the terminal has scrolled. Print the newest one from the repo root:
+
+```bash
+npm run otp:last     # print the last code with phone, purpose and time left
+npm run otp:watch    # wait and print each new code as it is sent
+```
+
+Both work from `apps/backend` too, never boot Medusa or touch the database, and accept `--raw` (print the stored line unchanged) and `--file <path>`. The file lives at `apps/backend/.otp/last-code.txt`; set `OTP_ECHO_FILE` to write it elsewhere. If the backend output is redirected to a log file, grep it for `MOCK OTP` or `OTP]`.
 
 To tag dashboard products with bike fitment, create the product first in **Products → Create**. The core Product Module persists it; no custom migration is needed for product rows. Then use Swagger with an Admin bearer token to add a motorcycle brand (`POST /admin/maxx/motorcycle-brands`), model (`POST /admin/maxx/motorcycle-models`), and compatibility mapping (`POST /admin/maxx/compatibilities`) with the new Medusa `product_id`. These custom routes use the existing MaxX tables from the migrations above. Apply pending migrations before calling them. The signed-in Admin user's ID must also be included in `MAXX_ADMIN_USER_IDS` in the backend environment.
 
@@ -107,7 +139,8 @@ Implemented routes include:
 
 - Store: `POST /store/maxx/auth/otp/send` and `POST /store/maxx/auth/otp/verify` (SMS one-time codes that also sign the customer in and merge their guest cart; there is no email OTP route), `GET /store/orders/:order_id/viber-handoff`, `POST /store/orders/:order_id/cancel`, and `POST /store/orders/:order_id/after-sales`.
 - Admin order actions: `POST /admin/maxx/orders/:id/confirm-details`, `/payment-proof`, `/verify-payment`, `/fulfillment-stage`, `/dispatch`, `/delivery-status`, `/cancel`, and `/resolve-refund`; `GET /admin/maxx/orders/:id/packing-slip-data`.
-- Admin after-sales/reporting: `POST /admin/maxx/after-sales/:id/resolve`, `GET /admin/maxx/reports`, and `GET /admin/maxx/reports/orders-csv`.
+- Admin order list: `GET /admin/maxx/orders` — paginated (`limit`, default 20, max 100; `offset`), filtered by `order_status`, `payment_status`, `delivery_status` (comma separated), `from`/`to` (created-at range, date-only upper bounds include the whole day), `q` (substring of the order number, phone number or customer name) and `sort=newest|oldest`; answers `{ orders, count, limit, offset }` or `400` with the invalid filter's code.
+- Admin after-sales/reporting: `POST /admin/maxx/after-sales/:id/resolve`, `GET /admin/maxx/reports`, and `GET /admin/maxx/reports/orders-csv` (accepts the same filters as the list, so the file matches the screen).
 
 The order mutation workflow writes before/after audit snapshots and compensates the order update if audit creation fails. Payment evidence never marks an order paid. The code does **not** yet create checkout orders or Medusa inventory reservations, so the expiry job can expire MaxX orders but cannot release stock reserved by a checkout. Reorder/cart restoration, variant price and stock revalidation for line adjustments, inventory movement/low-stock reporting, full XLSX exports, and an actual refund provider are also still to be integrated. The notification subscriber posts lifecycle events to `MAXX_NOTIFICATION_WEBHOOK_URL`; the receiving service must perform the actual Burmese/English message templating and Viber/SMS delivery.
 

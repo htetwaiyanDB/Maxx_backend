@@ -1,5 +1,6 @@
 import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import { MedusaError } from "@medusajs/framework/utils"
+import { isMaxxAfterSalesCaseType, isMaxxAfterSalesStatus } from "../../lib/maxx-status"
 import { MAXX_MODULE } from "../../modules/maxx"
 
 type CreateCaseInput = { data: Record<string, unknown> }
@@ -15,6 +16,11 @@ type ResolveCaseInput = {
 const createCaseStep = createStep(
   "create-case",
   async ({ data }: CreateCaseInput, { container }) => {
+    // The case type decides which resolution rules apply, so an unknown value is
+    // rejected here rather than stored as free text.
+    if (!isMaxxAfterSalesCaseType(data.case_type)) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "MAXX_INVALID_CASE_TYPE")
+    }
     const service = container.resolve(MAXX_MODULE)
     const created = await service.createAfterSalesCases(data)
     const record = Array.isArray(created) ? created[0] : created
@@ -33,6 +39,9 @@ export const createMaxxAfterSalesCaseWorkflow = createWorkflow(
 const resolveCaseStep = createStep(
   "resolve-case",
   async (input: ResolveCaseInput, { container }) => {
+    if (!isMaxxAfterSalesStatus(input.status)) {
+      throw new MedusaError(MedusaError.Types.INVALID_DATA, "MAXX_INVALID_CASE_STATUS")
+    }
     const service = container.resolve(MAXX_MODULE)
     const cases = await service.listAfterSalesCases({ id: input.case_id }, { take: 1 })
     const current = cases[0]

@@ -1,4 +1,5 @@
 import { MedusaError, MedusaService } from "@medusajs/framework/utils"
+import { selectQuantityTier } from "./checkout"
 import MotorcycleBrand from "./models/motorcycle-brand"
 import MotorcycleModel from "./models/motorcycle-model"
 import ProductCompatibility from "./models/product-compatibility"
@@ -36,9 +37,7 @@ class MaxxModuleService extends MedusaService({
     if (!Number.isInteger(quantity) || quantity < 1) {
       throw new MedusaError(MedusaError.Types.INVALID_DATA, "INVALID_QUANTITY")
     }
-    const tier = [...tiers]
-      .filter((entry) => entry.min_qty <= quantity && (entry.max_qty == null || entry.max_qty >= quantity))
-      .sort((a, b) => b.min_qty - a.min_qty)[0]
+    const tier = selectQuantityTier(tiers, quantity)
     return tier ? Number(tier.tier_price_mmk) : null
   }
 

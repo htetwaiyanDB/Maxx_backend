@@ -1,7 +1,13 @@
 import { loadEnv, defineConfig } from '@medusajs/framework/utils'
 import { adminBrandingViteConfig } from './src/lib/admin-branding'
+import { assertMaxxRuntimeConfig } from './src/lib/maxx-config'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
+
+// Fails the boot (and every CLI command that loads this config) when the MaxX
+// environment is unsafe, for example stock reservations enabled without a stock
+// location. Codes are documented in .env.template.
+assertMaxxRuntimeConfig()
 
 const emailNotificationModule = process.env.SENDGRID_API_KEY && process.env.SENDGRID_FROM
   ? [{

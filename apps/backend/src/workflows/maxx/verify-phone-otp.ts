@@ -4,9 +4,10 @@ import {
   StepResponse,
   WorkflowResponse,
 } from "@medusajs/framework/workflows-sdk"
+import type { Logger } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
 import { MAXX_MODULE } from "../../modules/maxx"
-import { OtpService, type OtpPurpose } from "../../modules/maxx/otp"
+import { OtpService, resolveSmsProvider, type OtpProvider, type OtpPurpose } from "../../modules/maxx/otp"
 import { issuePhoneCustomerSessionWorkflow } from "./customer-session"
 
 export type VerifyPhoneOtpInput = {
@@ -19,15 +20,39 @@ export type VerifyPhoneOtpInput = {
 }
 
 /**
- * Checks the code against the stored hash and consumes the challenge. The step
- * rolls back to "unverified" if signing the customer in fails afterwards, so a
- * correct code is not burnt by an unrelated error.
+ * A `smspoh-verify` challenge carries no hash - the code lives on the gateway -
+ * so verification needs the provider too. A resolution failure is only logged:
+ * a hash-based challenge must still be checkable when `OTP_PROVIDER` is
+ * misconfigured, and the gateway path reports its own error if it needs one.
+ */
+function resolveVerificationProvider(container: {
+  resolve: (key: string) => unknown
+}): OtpProvider | undefined {
+  const logger = container.resolve(ContainerRegistrationKeys.LOGGER) as Logger
+
+  try {
+    return resolveSmsProvider(logger)
+  } catch (error) {
+    logger.warn(
+      `OTP verification could not resolve the SMS provider: ${
+        error instanceof Error ? error.message : "unknown error"
+      }`
+    )
+    return undefined
+  }
+}
+
+/**
+ * Checks the code against the stored hash (or the gateway) and consumes the
+ * challenge. The step rolls back to "unverified" if signing the customer in
+ * fails afterwards, so a correct code is not burnt by an unrelated error.
  */
 const verifyOtpCodeStep = createStep(
   "verify-otp-code",
   async (input: VerifyPhoneOtpInput, { container }) => {
     const service = container.resolve(MAXX_MODULE)
-    const verified = await new OtpService({ service }).verifyOtp({
+    const provider = resolveVerificationProvider(container)
+    const verified = await new OtpService({ service, provider }).verifyOtp({
       challenge_id: input.challenge_id,
       phone: input.phone,
       code: input.code,

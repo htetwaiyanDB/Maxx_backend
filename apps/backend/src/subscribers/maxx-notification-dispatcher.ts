@@ -26,6 +26,7 @@ export default async function maxxNotificationDispatcher({ event, container }: S
 
 export const config: SubscriberConfig = {
   event: [
+    "maxx.order.created",
     "maxx.order.payment_verified",
     "maxx.order.confirmed",
     "maxx.payment.instructions_sent",

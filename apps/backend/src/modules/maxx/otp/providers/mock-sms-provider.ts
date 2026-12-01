@@ -1,4 +1,5 @@
 import type { Logger } from "@medusajs/framework/types"
+import { renderOtpTerminalBlock, writeOtpEchoFile } from "./console-echo"
 import type { SmsDeliveryResult, SmsMessage, SmsProvider } from "./types"
 
 /**
@@ -13,9 +14,8 @@ export class MockSmsProvider implements SmsProvider {
   constructor(private readonly logger: Logger) {}
 
   async send(message: SmsMessage): Promise<SmsDeliveryResult> {
-    this.logger.info(
-      `[MOCK OTP] Phone: ${message.to} | OTP: ${message.code} | Purpose: ${message.purpose} | Expires at: ${message.expires_at.toISOString()}`
-    )
+    this.logger.info(renderOtpTerminalBlock(message, "[MOCK OTP]"))
+    writeOtpEchoFile(message, "[MOCK OTP]")
 
     return { provider: this.name, message_id: null, channel: "sms" }
   }

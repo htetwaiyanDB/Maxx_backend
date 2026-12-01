@@ -13,7 +13,9 @@
     "test": "turbo test",
     "backend:seed": "turbo seed --filter=@dtc/backend",
     "backend:dev": "turbo dev --filter=@dtc/backend",
-    "storefront:dev": "turbo dev --filter=@dtc/storefront"
+    "storefront:dev": "turbo dev --filter=@dtc/storefront",
+    "otp:last": "npm run otp:last --workspace @dtc/backend",
+    "otp:watch": "npm run otp:watch --workspace @dtc/backend"
   },
   "pnpm": {
     "overrides": {

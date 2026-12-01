@@ -1,11 +1,12 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { getAuthContext } from "../../../lib/request-auth"
 import { MAXX_MODULE } from "../../../modules/maxx"
 import { runMaxxOrderMutation } from "../../../workflows/maxx/order-mutation"
 
 export type StaffGroup = "ORDER" | "PAYMENT" | "DELIVERY" | "ADMIN"
 
 export function requireStaff(req: MedusaRequest, res: MedusaResponse, group: StaffGroup): string | null {
-  const context = req.auth_context as { actor_id?: string; actor_type?: string } | undefined
+  const context = getAuthContext(req)
   const staffId = context?.actor_id
   if (!staffId || context?.actor_type !== "user") {
     res.status(401).json({ code: "STAFF_AUTH_REQUIRED" })
