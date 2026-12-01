@@ -1,9 +1,9 @@
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { MedusaRequest, MedusaResponse, MedusaStoreRequest } from "@medusajs/framework/http"
 import { MAXX_MODULE } from "../../../../../modules/maxx"
 import { runMaxxOrderMutation } from "../../../../../workflows/maxx/order-mutation"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const auth = req.auth_context as { actor_id?: string; actor_type?: string } | undefined
+  const auth = (req as MedusaStoreRequest).auth_context
   if (auth?.actor_type !== "customer" || !auth.actor_id) return res.status(401).json({ code: "CUSTOMER_AUTH_REQUIRED" })
   const service = req.scope.resolve(MAXX_MODULE)
   const orders = await service.listMaxxOrders({ id: req.params.order_id, customer_id: auth.actor_id }, { take: 1 })

@@ -1,11 +1,11 @@
-import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { MedusaRequest, MedusaResponse, MedusaStoreRequest } from "@medusajs/framework/http"
 import { MAXX_MODULE } from "../../../../../modules/maxx"
 import { createMaxxAfterSalesCaseWorkflow } from "../../../../../workflows/maxx/after-sales"
 
 const caseTypes = ["wrong_item", "damaged_item", "missing_item", "undelivered", "return_request"]
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const auth = req.auth_context as { actor_id?: string; actor_type?: string } | undefined
+  const auth = (req as MedusaStoreRequest).auth_context
   if (auth?.actor_type !== "customer" || !auth.actor_id) return res.status(401).json({ code: "CUSTOMER_AUTH_REQUIRED" })
   const body = req.body as Record<string, unknown>
   if (!caseTypes.includes(String(body.case_type))) return res.status(400).json({ code: "INVALID_AFTER_SALES_TYPE" })

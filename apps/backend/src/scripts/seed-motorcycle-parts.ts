@@ -65,7 +65,13 @@ export default async function seedMotorcycleParts({ container }: ExecArgs) {
     throw new MedusaError(MedusaError.Types.NOT_FOUND, "Run the initial seed first: sales channel, shipping profile, and stock location are required.")
   }
   const regionCodes = [...new Set((regions as Array<{ currency_code: string }>).map((region) => region.currency_code.toLowerCase()))]
-  const storeCodes = [...new Set((stores[0]?.supported_currencies ?? []).map((currency: { currency_code: string }) => currency.currency_code.toLowerCase()))]
+  const storeCodes = [
+    ...new Set(
+      (stores[0]?.supported_currencies ?? [])
+        .map((currency) => currency?.currency_code?.toLowerCase())
+        .filter((code): code is string => Boolean(code))
+    ),
+  ]
   const currencyCodes = [...new Set(["mmk", ...regionCodes, ...storeCodes])]
   const handles = new Set(existing.map((product: { handle: string }) => product.handle))
 

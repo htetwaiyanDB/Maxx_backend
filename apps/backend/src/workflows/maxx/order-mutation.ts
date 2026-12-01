@@ -18,7 +18,8 @@ const mutateMaxxOrderStep = createStep(
     const orders = await service.listMaxxOrders({ id: input.order_id }, { take: 1 })
     const order = orders[0]
     if (!order) throw new MedusaError(MedusaError.Types.NOT_FOUND, "ORDER_NOT_FOUND")
-    const before = Object.fromEntries(Object.keys(input.changes).map((key) => [key, order[key]]))
+    const orderRow = order as unknown as Record<string, unknown>
+    const before = Object.fromEntries(Object.keys(input.changes).map((key) => [key, orderRow[key]]))
     const after = { ...before, ...input.changes }
     await service.updateMaxxOrders({ id: order.id, ...input.changes })
     try {
