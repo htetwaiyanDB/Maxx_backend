@@ -74,7 +74,10 @@ restore_previous_build() {
     prepare_runtime
     systemctl restart "$SERVICE" || true
   else
-    log "No previous build to restore"
+    # Nothing valid to fall back to: leaving the service running would only make
+    # it crash-loop against a half-written build folder.
+    log "No previous build to restore, stopping $SERVICE"
+    systemctl stop "$SERVICE" || true
   fi
 }
 
@@ -101,7 +104,7 @@ prepare_runtime() {
 wait_for_health() {
   local attempt code
   for attempt in $(seq 1 "$HEALTH_TRIES"); do
-    code="$(curl -sS -o /dev/null -m 5 -w "%{http_code}" "http://127.0.0.1:$APP_PORT/health" || true)"
+    code="$(curl -s -o /dev/null -m 5 -w "%{http_code}" "http://127.0.0.1:$APP_PORT/health" || true)"
     case "$code" in
       200) return 0 ;;
       000) : ;;

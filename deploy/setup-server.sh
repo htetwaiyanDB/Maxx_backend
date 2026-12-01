@@ -176,7 +176,12 @@ main() {
   fetch_repo
 
   chown "root:$APP_USER" "$DEPLOY_ROOT" 2>/dev/null || true
-  chmod 750 "$DEPLOY_ROOT"
+  # World-traversable so nginx (www-data) can read the uploaded images in
+  # $STATIC_DIR; the secrets in the checkout's .env stay mode 600.
+  chmod 755 "$DEPLOY_ROOT"
+  # The medusa CLI keeps its own state in $HOME/.config/medusa (configstore), so
+  # the service user needs a writable .config below its home.
+  install -d -o "$APP_USER" -g "$APP_USER" -m 755 "$DEPLOY_ROOT/.config"
   mkdir -p "$STATIC_DIR"
   chown -R "$APP_USER:$APP_USER" "$STATIC_DIR"
 
