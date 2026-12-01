@@ -22,6 +22,8 @@ WorkingDirectory=__APP_DIR__/apps/backend/.medusa/server
 EnvironmentFile=__APP_DIR__/apps/backend/.env
 Environment=NODE_ENV=production
 Environment=PORT=__APP_PORT__
+# Only nginx should reach the app: port 9000 stays on loopback.
+Environment=HOST=127.0.0.1
 # The VPS has 1 GB of RAM (plus swap): bound the heap so a leak restarts this
 # one process instead of letting the kernel OOM-killer pick a victim.
 Environment=NODE_OPTIONS=--max-old-space-size=640

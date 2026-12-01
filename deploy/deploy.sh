@@ -92,13 +92,14 @@ prepare_runtime() {
   rm -rf "$BUILD_DIR/static"
   ln -sfn "$STATIC_DIR" "$BUILD_DIR/static"
 
-  # `medusa start` runs with the build folder as the working directory, and the
-  # config's `loadEnv` looks for .env there. systemd also passes the file as an
-  # EnvironmentFile; both point at the same values.
-  install -m 600 -o "$APP_USER" -g "$APP_USER" "$ENV_FILE" "$BUILD_DIR/.env"
-
   chown -R "$APP_USER:$APP_USER" "$STATIC_DIR" "$BUILD_DIR"
   chmod -R u+rwX,go+rX "$BUILD_DIR"
+
+  # `medusa start` runs with the build folder as the working directory, and the
+  # config's `loadEnv` looks for .env there. systemd also passes the file as an
+  # EnvironmentFile; both point at the same values. Installed last so the
+  # recursive chmod above cannot widen the permissions of this copy.
+  install -m 600 -o "$APP_USER" -g "$APP_USER" "$ENV_FILE" "$BUILD_DIR/.env"
 }
 
 wait_for_health() {
