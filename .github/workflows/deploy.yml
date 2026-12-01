@@ -1,0 +1,70 @@
+name: Deploy backend
+
+# Every push to main builds, checks and releases the backend on the VPS.
+# The heavy lifting is done on the server by deploy/deploy.sh (pull, build,
+# migrate, restart, health check, rollback on failure); this workflow only
+# type-checks the commit and then asks the server to run it.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   SSH_HOST         the server IP, e.g. 8.219.125.0
+#   SSH_USER         root
+#   SSH_PRIVATE_KEY  the private key whose public half is in
+#                    /root/.ssh/authorized_keys on the server
+# Optional:
+#   SSH_PORT         defaults to 22
+#   DEPLOY_PATH      repository variable, defaults to /srv/maxx/backend
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: backend-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Release on the server
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check the backend
+        run: npx tsc --noEmit -p apps/backend/tsconfig.json
+
+      - name: Deploy over SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          set -euo pipefail
+          : "${SSH_HOST:?add the SSH_HOST repository secret}"
+          : "${SSH_USER:?add the SSH_USER repository secret}"
+          : "${SSH_PRIVATE_KEY:?add the SSH_PRIVATE_KEY repository secret}"
+
+          port="${SSH_PORT:-22}"
+          target="${DEPLOY_PATH:-/srv/maxx/backend}"
+
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          ssh -i ~/.ssh/deploy_key -p "$port" \
+            -o StrictHostKeyChecking=accept-new \
+            -o BatchMode=yes \
+            -o ConnectTimeout=20 \
+            "$SSH_USER@$SSH_HOST" "bash $target/deploy/deploy.sh"
