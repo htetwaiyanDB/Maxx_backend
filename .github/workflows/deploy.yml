@@ -93,13 +93,21 @@ jobs:
           fi
 
           echo "Deploying $SSH_USER@$SSH_HOST:$port ($target)"
+
+          # The server does not compile anything: this job already built the
+          # backend, so it ships `.medusa/server` (about 13 MB) down the same SSH
+          # connection and the release script unpacks it. BUILD_SHA lets the
+          # server refuse an artifact that was built from a different commit.
+          echo "$GITHUB_SHA" > apps/backend/.medusa/server/BUILD_SHA
+          echo "Shipping $(du -sh apps/backend/.medusa/server | cut -f1) build"
+
           set -e
-          if ssh -i ~/.ssh/deploy_key -p "$port" \
+          if tar -czf - -C apps/backend/.medusa server | ssh -i ~/.ssh/deploy_key -p "$port" \
               -o IdentitiesOnly=yes \
               -o StrictHostKeyChecking=accept-new \
               -o BatchMode=yes \
               -o ConnectTimeout=20 \
-              "$SSH_USER@$SSH_HOST" "bash $target/deploy/deploy.sh" 2> ~/ssh.err; then
+              "$SSH_USER@$SSH_HOST" "bash $target/deploy/deploy.sh --prebuilt" 2> ~/ssh.err; then
             echo "Deploy finished"
           else
             status=$?

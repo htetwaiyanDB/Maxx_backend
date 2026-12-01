@@ -54,19 +54,26 @@ request.
 
 ## CD: every push to `main` deploys
 
-`.github/workflows/deploy.yml` runs on each push to `main`: it installs
-dependencies, builds the backend with the same `medusa build` the server runs,
-then SSHes into the server and runs `/srv/maxx/backend/deploy/deploy.sh`. That
-script pulls the branch, installs, builds, migrates, restarts the unit and waits
-for `/health`; if any step fails it puts the previous build back and restarts it,
-so a bad push cannot leave the store without an API.
+`.github/workflows/deploy.yml` runs on each push to `main`:
 
-The CI build is a pre-flight, not the release: it is the only check that is
-faithful to production, because `medusa build` first generates `.medusa/types`
-(git-ignored) - a plain `tsc --noEmit` on a fresh clone types every
-`container.resolve()` as `unknown` and fails on code that builds fine.
+1. **on the runner** - install, `medusa build` (the exact command production uses,
+   with assertions that the build output really exists);
+2. **over SSH** - the built `.medusa/server` is piped to the server as a ~4 MB
+   tar and `/srv/maxx/backend/deploy/deploy.sh --prebuilt` unpacks it, runs the
+   migrations, restarts the unit and waits for `/health`.
 
-### Repository secrets to add
+So the VPS never compiles anything: a release costs it a git fetch, 13 MB of
+unpacking, the migrations and a restart, about a minute. A red X in Actions means
+the commit was stopped before it could touch the server at all.
+
+The CI build is the only faithful pre-flight: `medusa build` generates
+`.medusa/types` (git-ignored) first, so a plain `tsc --noEmit` on a fresh clone
+types every `container.resolve()` as `unknown` and fails on code that builds fine.
+
+Failures roll back: if the build, `db:migrate` or the `/health` check fails, the
+previous build is restored and restarted before the script exits non-zero.
+
+### Repository secrets
 
 `Settings -> Secrets and variables -> Actions -> New repository secret`:
 
@@ -74,18 +81,54 @@ faithful to production, because `medusa build` first generates `.medusa/types`
 | --- | --- |
 | `SSH_HOST` | `8.219.125.0` |
 | `SSH_USER` | `root` |
-| `SSH_PRIVATE_KEY` | the private key printed by the setup step (see below) |
+| `SSH_PRIVATE_KEY` | the private key printed by the setup step |
 
 Optional: `SSH_PORT` secret, `DEPLOY_PATH` repository variable.
 
-The key in `SSH_PRIVATE_KEY` is restricted on the server to exactly one command:
+The key is restricted on the server to exactly one command:
 
 ```
-restrict,command="bash /srv/maxx/backend/deploy/deploy.sh" ssh-ed25519 AAAA... github-actions-deploy
+restrict,command="bash /srv/maxx/backend/deploy/deploy.sh --prebuilt" ssh-ed25519 AAAA... github-actions-deploy
 ```
 
-in `/root/.ssh/authorized_keys`. Anyone who steals it can start a deploy and
-nothing else.
+Anyone who steals it can start a release and nothing else. Note that it is a
+*prebuilt* release: a manual full build uses a plain login, which is what root's
+own access is for.
+
+## First-run data (seeding)
+
+The migrations create the schema and Medusa's baseline store data (store, sales
+channel, publishable key, Europe region, shipping options). Two scripts add the
+Myanmar side and the catalog, and both are idempotent - safe to re-run:
+
+```bash
+ssh root@8.219.125.0
+cd /srv/maxx/backend/apps/backend
+
+# 1. the region has to exist before the MMK script can price shipping against it
+#    (Admin -> Settings -> Regions -> Create, currency MMK, country Myanmar,
+#    or POST /admin/regions)
+# 2. MMK country + Myanmar service zone + MMK shipping prices
+NODE_ENV=development npx medusa exec ./src/scripts/seed-mmk-checkout.ts
+# 3. the motorcycle parts catalog
+NODE_ENV=development npx medusa exec ./src/scripts/seed-motorcycle-parts.ts
+```
+
+`NODE_ENV=development` is what lets the CLI load the TypeScript scripts; the
+database connection still comes from `.env`.
+
+`./src/scripts/seed-demo-products.ts` is test data only (50 placeholder products
+for pagination) - do not run it on the live store.
+
+Admin users are created with:
+
+```bash
+cd /srv/maxx/backend/apps/backend && npx medusa user -e admin@winterarc.asia -p 'the-password'
+```
+
+Medusa logs in with an email, so "username" means the email. Put the resulting
+user id in `MAXX_ADMIN_USER_IDS` in `.env`, otherwise every `/admin/maxx/*` route
+answers `MAXX_STAFF_PERMISSION_DENIED`.
 
 ## Manual operations
 
@@ -98,7 +141,9 @@ journalctl -u maxx-backend -n 200      # last 200 lines
 systemctl restart maxx-backend         # restart
 
 bash /srv/maxx/backend/deploy/deploy.sh    # deploy the current main by hand
+bash /srv/maxx/backend/deploy/deploy.sh --prebuilt < build.tar.gz  # release an artifact
 bash /srv/maxx/backend/deploy/enable-ssl.sh # (re)issue the certificate
+bash /srv/maxx/backend/deploy/prune.sh      # housekeeping on demand
 
 nano /srv/maxx/backend/apps/backend/.env   # change configuration, then
 systemctl restart maxx-backend
@@ -158,21 +203,41 @@ Everything is read from `/srv/maxx/backend/apps/backend/.env`. After changing it
 - Email notifications are only enabled when both `SENDGRID_API_KEY` and
   `SENDGRID_FROM` are set.
 
-## Sizing
+## Keeping it small
 
-The VPS has 1 GB of RAM, 2 vCPU and - after `setup-server.sh` - a 6 GB swap total
-(the 2 GB `/swapfile` it came with plus a 4 GB `/swapfile-maxx`). The runtime is
-comfortable; the build is the memory-hungry part, which is why:
+The VPS has 1 GB of RAM, 2 vCPU and a 6 GB swap total (its own 2 GB `/swapfile`
+plus the 4 GB `/swapfile-maxx` that `setup-server.sh` adds). Nothing here needs
+that much: the design goal is that a release costs the machine about a minute of
+light work.
 
-- `deploy/deploy.sh` builds with `NODE_OPTIONS=--max-old-space-size=3072`
-  (override with `BUILD_HEAP_MB`), because V8 sizes its default heap from the
-  physical RAM and would otherwise abort with
-  `Reached heap limit Allocation failed`;
-- the systemd unit starts Node with `--max-old-space-size=640`, so a leak
-  restarts this one process instead of starving PostgreSQL.
+| Cost | Before | Now |
+| --- | --- | --- |
+| Compile | `tsc` + admin bundle on the VPS, 3-5 min and ~1.5 GB of swap churn | done on the GitHub runner, the VPS unpacks 13 MB |
+| Dependencies | `npm ci` (900 MB rewritten) on every push | skipped unless `package-lock.json` changed (hash in `.medusa/package-lock.sha`) |
+| Priority | full speed, competing with the store and PostgreSQL | `nice -n 19 ionice -c 3` for anything that still runs locally |
+| Leftovers | rollback copy + Vite caches kept forever | removed after a successful release |
 
-If `npm ci` or the build still gets killed (`dmesg | grep -i oom`), add more swap
-the same way (`/swapfile-maxx`) or build in CI and copy the output over.
+On top of that, `deploy/prune.sh` runs weekly from `maxx-prune.timer` (lowest
+priority, `Persistent=true`) and keeps the disk from filling up:
+
+- `journalctl --vacuum-size=200M`, plus a **200 MB ceiling** in
+  `/etc/systemd/journald.conf.d/maxx.conf` (the journal had reached 2.8 GB);
+- deletes `server.previous`, an interrupted `.incoming`, and the Vite caches;
+- `apt-get clean`;
+- clears the npm cache once it passes 400 MB;
+- `git gc --auto`.
+
+```bash
+bash /srv/maxx/backend/deploy/prune.sh       # run it by hand any time
+systemctl list-timers maxx-prune.timer
+journalctl -u maxx-prune.service -n 50
+```
+
+Migrations still run locally at idle priority, and the systemd unit caps Node at
+`--max-old-space-size=640` so a leak restarts one process instead of starving
+PostgreSQL. The manual (non-CI) deploy path still compiles on the box with
+`BUILD_HEAP_MB=2048`: V8 sizes its default heap from the physical RAM and aborts
+mid-build without it (`Reached heap limit Allocation failed`).
 
 ## Troubleshooting
 
