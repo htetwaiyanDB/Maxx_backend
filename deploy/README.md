@@ -155,8 +155,15 @@ from the backend, not the storefront code:
   every sales channel, and gives demo variants without any level the demo
   starting quantity (20). Real products are never restocked - their stock is set
   in Admin -> Inventory.
+- **One warehouse.** The starter seed books every level on the "European
+  Warehouse" it creates, so the shop's real location sat empty while the admin
+  Inventory page showed stock in Europe. `src/migration-scripts/move-stock-to-active-location.ts`
+  hands every other location's available units to the location named by
+  `MAXX_ACTIVE_STOCK_LOCATION` (default "Yangon", or `MAXX_STOCK_LOCATION_ID`
+  when that is set) and deletes the emptied levels. Reservations and incoming
+  deliveries stay on the level they belong to, so nothing is oversold.
 
-Both migration scripts run once, on the next `medusa db:migrate` (the deploy
+These migration scripts run once, on the next `medusa db:migrate` (the deploy
 does this), and report what they changed in the deploy log.
 
 Admin users are created with:
@@ -186,6 +193,12 @@ bash /srv/maxx/backend/deploy/prune.sh      # housekeeping on demand
 
 nano /srv/maxx/backend/apps/backend/.env   # change configuration, then
 systemctl restart maxx-backend
+
+# Move warehouse stock onto the shop's own location (dry run first). The deploy
+# already ran this once; re-run it after adding or renaming a warehouse.
+cd /srv/maxx/backend/apps/backend
+npx medusa exec ./src/scripts/move-stock-to-active-location.ts -- --dry-run
+npx medusa exec ./src/scripts/move-stock-to-active-location.ts
 
 curl -s http://127.0.0.1:9000/health       # is the app answering?
 ```
@@ -300,11 +313,12 @@ mid-build without it (`Reached heap limit Allocation failed`).
 | Deploy fails on the build | the previous build was restored automatically; the reason is in the workflow log or `journalctl` |
 | Deploy stops with `!! no public origin for file URLs in .../apps/backend/.env` | that `.env` predates `BACKEND_URL` and its CORS lists name no public host. Add `BACKEND_URL=https://apimedusa.winterarc.asia` (keep the file mode 600) or list the host in `ADMIN_CORS`, then redeploy. |
 | Deploy stops with `tar: -: Wrote only 8192 of 10240 bytes` / `tar: Error is not recoverable: exiting now` | the server refused the release before reading the archive, so the pipeline was writing into a closed pipe. The cause is the last `!!` line above it, and nothing was changed on the server. |
-| Deploy keeps failing with the same message after the fix was pushed | the server's checkout is behind and its copy of `deploy.sh` gives up before the `git fetch` that would update it: `cd /srv/maxx/backend && git fetch origin main && git reset --hard origin/main`, then redeploy. `deploy.sh` now self-syncs, so this only affects a checkout older than that change. |
+| Deploy keeps failing with the same message after the fix was pushed | the server's checkout is behind and its copy of `deploy.sh` gives up before the `git fetch` that would update it. Two ways out: set the value the guard wants (works with every script version, and the release then refreshes the checkout itself), or `cd /srv/maxx/backend && git fetch origin main && git reset --hard origin/main`, then redeploy. `deploy.sh` now self-syncs, so this only affects a checkout older than that change. Read the wording of the `!!` line: the current copy says `no public origin for file URLs`, the old one says `BACKEND_URL in ... must be this backend's public origin`. |
 | `git` deploy fails with a dirty tree | `git -C /srv/maxx/backend status` - the deploy does `git reset --hard`, local edits are discarded on purpose |
 | Certificate not issued | `dig +short apimedusa.winterarc.asia`, then `bash /srv/maxx/backend/deploy/enable-ssl.sh` |
 | Database unreachable | `docker ps`, `docker exec -it postgres-local pg_isready` |
 | Admin page loads but API calls fail | CORS values in `.env`, and `curl -I https://apimedusa.winterarc.asia/health` |
 | Export download does nothing, or opens `localhost:9000` | `grep -E '^(BACKEND_URL|ADMIN_CORS)=' apps/backend/.env` - the file link is baked from that origin at export time. Fix the value, redeploy (the migration repoints links already in the feed), then export again. |
 | Storefront shows every product as "out of stock" | store API `variants.inventory_quantity` is what the sales channel can sell, not what the warehouse holds. Check the deploy log for `Linked N stock location/sales channel pair(s)` and `Stocked N demo variant(s)`, then set stock in Admin -> Inventory (and link the location under Sales Channel -> Locations if a new warehouse was added). |
+| Admin -> Inventory shows the stock under "European Warehouse" instead of the shop's own location | the starter seed booked every level there. The deploy log says `Moved N unit(s) of M inventory item(s) to "<location>" and emptied N other location(s).`; when the shop's location is not named "Yangon", set `MAXX_ACTIVE_STOCK_LOCATION` (or `MAXX_STOCK_LOCATION_ID`) in `apps/backend/.env`, or name the target on the command: `npx medusa exec ./src/scripts/move-stock-to-active-location.ts -- --to=<location id or name>`. |
 | Storefront shows no product photo | `curl -s -H "x-publishable-api-key: <pk>" 'https://apimedusa.winterarc.asia/store/products?limit=1&fields=*images'` - an empty `images`/`thumbnail` means the product has no photo. Upload it in Admin -> Products -> Media (the URL is baked from `BACKEND_URL`, so it loads from any browser), or check the deploy log for `Attached photos to N demo product(s)`. |

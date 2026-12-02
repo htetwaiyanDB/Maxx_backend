@@ -119,5 +119,10 @@ jobs:
             if grep -q 'Wrote only' ~/ssh.err; then
               echo "::error::the server stopped before the build reached it, so nothing was changed there. The '!!' line above is the check that refused the release."
             fi
+            # The one refusal that no push can repair: the value lives in the
+            # server's .env, which is not in the repository.
+            if grep -q 'BACKEND_URL\|public origin' ~/ssh.err; then
+              echo "::error::the server has no public backend URL in apps/backend/.env. As root on the server: sed -i '/^BACKEND_URL=/d' /srv/maxx/backend/apps/backend/.env && echo 'BACKEND_URL=https://<public backend host>' >> /srv/maxx/backend/apps/backend/.env && chmod 600 /srv/maxx/backend/apps/backend/.env - then re-run this job. That releases the commit even if the server's copy of deploy.sh is too old to update itself."
+            fi
             exit "$status"
           fi

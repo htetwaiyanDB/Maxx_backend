@@ -35,6 +35,10 @@ import {
   isDemoSeededProduct,
   missingChannelLocationLinks,
 } from "../lib/demo-catalog"
+import {
+  resolveActiveStockLocation,
+  StockLocationRef,
+} from "../lib/stock-location-move"
 
 /** Rows read per round trip; a catalog page is a few hundred variants. */
 const PAGE_SIZE = 200
@@ -75,6 +79,15 @@ export default async function salesChannelStock({
 
   const salesChannelIds = (salesChannels ?? []).map((channel) => channel.id)
   const stockLocationIds = (stockLocations ?? []).map((location) => location.id)
+
+  // Demo starting stock belongs where the shop actually ships from, not wherever
+  // the database happens to list first - the seed's "European Warehouse" is the
+  // oldest row, and `move-stock-to-active-location.ts` empties it on purpose.
+  const demoLocationId =
+    resolveActiveStockLocation((stockLocations ?? []) as StockLocationRef[], {
+      configuredId: process.env.MAXX_STOCK_LOCATION_ID,
+      preferredName: process.env.MAXX_ACTIVE_STOCK_LOCATION,
+    })?.id ?? stockLocationIds[0]
 
   if (!salesChannelIds.length || !stockLocationIds.length) {
     logger.warn(
@@ -160,7 +173,7 @@ export default async function salesChannelStock({
     if (isDemoSeededProduct(row.variant?.product?.metadata)) {
       demoLevels.push({
         inventory_item_id: inventoryItemId,
-        location_id: stockLocationIds[0],
+        location_id: demoLocationId,
         stocked_quantity: DEMO_STOCK_QUANTITY,
       })
     } else {
@@ -173,7 +186,7 @@ export default async function salesChannelStock({
       input: { inventory_levels: demoLevels },
     })
     logger.info(
-      `Stocked ${demoLevels.length} demo variant(s) with ${DEMO_STOCK_QUANTITY} unit(s) at ${stockLocationIds[0]}; adjust it in Admin -> Inventory.`
+      `Stocked ${demoLevels.length} demo variant(s) with ${DEMO_STOCK_QUANTITY} unit(s) at ${demoLocationId}; adjust it in Admin -> Inventory.`
     )
   }
 
