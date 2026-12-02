@@ -647,6 +647,22 @@ export async function GET(_req: MedusaRequest, res: MedusaResponse) {
           responses: { "200": { description: "Order cancelled" }, "401": { description: "Customer authentication required" }, "409": { description: "Order cannot be cancelled" } },
         },
       },
+      "/admin/maxx/orders/{id}": {
+        get: {
+          summary: "Get one order with its audit trail, the actions staff may take and the payment methods",
+          operationId: "getMaxxAdminOrder",
+          security: [{ adminBearer: [] }],
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: {
+            "200": {
+              description:
+                "The order, its audit timeline (newest first), the picker options and the ids of `MAXX_PAYMENT_INSTRUCTIONS`",
+            },
+            "403": { description: "Staff role not configured or not allowed", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+            "404": { description: "ORDER_NOT_FOUND", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+          },
+        },
+      },
       "/admin/maxx/orders/{id}/confirm-details": {
         post: {
           summary: "Confirm delivery details and send payment instructions",

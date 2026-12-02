@@ -14,6 +14,17 @@ import {
 import type { DataTableFilter, DataTableFilteringState, DataTablePaginationState } from "@medusajs/ui"
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
+import { useNavigate } from "react-router-dom"
+import {
+  DELIVERY_STATUS_LABELS,
+  ORDER_STATUS_LABELS,
+  PAYMENT_STATUS_LABELS,
+  badgeColorFor,
+  formatAmount,
+  formatDateTime,
+  labelFor,
+  toOptions,
+} from "../../lib/maxx-order-labels"
 
 /**
  * MaxX Orders: the staff list for orders placed on the MaxX storefront.
@@ -23,6 +34,9 @@ import { useEffect, useMemo, useState } from "react"
  * Orders page. This page reads `GET /admin/maxx/orders`, which needs the signed-in
  * admin user id listed in `MAXX_ADMIN_USER_IDS` (or `MAXX_ORDER_STAFF_IDS`) in the
  * backend `.env`; without it the API answers 403 and the page says so.
+ *
+ * Clicking a row opens `routes/maxx-orders/[id]/page.tsx`, where the payment and
+ * fulfilment actions live.
  */
 
 type MaxxAdminOrder = {
@@ -48,93 +62,6 @@ type MaxxOrderListResponse = {
 }
 
 const PAGE_SIZE = 20
-
-const ORDER_STATUS_LABELS: Record<string, string> = {
-  pending: "Pending",
-  awaiting_customer_confirmation: "Awaiting confirmation",
-  awaiting_payment: "Awaiting payment",
-  confirmed: "Confirmed",
-  preparing: "Preparing",
-  packed: "Packed",
-  dispatched: "Dispatched",
-  completed: "Completed",
-  cancelled: "Cancelled",
-  expired: "Expired",
-  returned: "Returned",
-}
-
-const PAYMENT_STATUS_LABELS: Record<string, string> = {
-  unpaid: "Unpaid",
-  payment_instructions_sent: "Instructions sent",
-  verification_pending: "Checking transfer",
-  payment_rejected: "Payment rejected",
-  paid: "Paid",
-  refund_pending: "Refund pending",
-  refunded: "Refunded",
-}
-
-const DELIVERY_STATUS_LABELS: Record<string, string> = {
-  unfulfilled: "Unfulfilled",
-  ready_for_dispatch: "Ready for dispatch",
-  dispatched: "Dispatched",
-  in_transit: "In transit",
-  arrived_at_gate: "Arrived at gate",
-  ready_for_collection: "Ready for collection",
-  delivered: "Delivered",
-  delivered_collected: "Delivered (collected)",
-  failed: "Delivery failed",
-  completed: "Completed",
-}
-
-const BADGE_COLORS: Record<string, "grey" | "green" | "red" | "orange" | "blue" | "purple"> = {
-  pending: "orange",
-  awaiting_customer_confirmation: "orange",
-  awaiting_payment: "orange",
-  confirmed: "blue",
-  preparing: "blue",
-  packed: "blue",
-  dispatched: "purple",
-  completed: "green",
-  cancelled: "red",
-  expired: "grey",
-  returned: "red",
-  unpaid: "orange",
-  payment_instructions_sent: "orange",
-  verification_pending: "blue",
-  payment_rejected: "red",
-  paid: "green",
-  refund_pending: "blue",
-  refunded: "grey",
-  unfulfilled: "grey",
-  ready_for_dispatch: "orange",
-  in_transit: "blue",
-  arrived_at_gate: "blue",
-  ready_for_collection: "blue",
-  delivered: "green",
-  delivered_collected: "green",
-  failed: "red",
-}
-
-function toOptions(labels: Record<string, string>) {
-  return Object.entries(labels).map(([value, label]) => ({ label, value }))
-}
-
-function formatAmount(amount: number) {
-  return amount.toLocaleString("en-US")
-}
-
-function formatDate(value: string | null) {
-  if (!value) return "—"
-  const parsed = new Date(value)
-  if (Number.isNaN(parsed.getTime())) return "—"
-  return parsed.toLocaleString("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  })
-}
 
 function toIsoDate(value: unknown): string | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString()
@@ -228,24 +155,24 @@ const columns = [
   columnHelper.accessor("order_status", {
     header: "Order status",
     cell: ({ row }) => (
-      <Badge size="xsmall" color={BADGE_COLORS[row.original.order_status] ?? "grey"}>
-        {ORDER_STATUS_LABELS[row.original.order_status] ?? row.original.order_status}
+      <Badge size="xsmall" color={badgeColorFor(row.original.order_status)}>
+        {labelFor(ORDER_STATUS_LABELS, row.original.order_status)}
       </Badge>
     ),
   }),
   columnHelper.accessor("payment_status", {
     header: "Payment",
     cell: ({ row }) => (
-      <Badge size="xsmall" color={BADGE_COLORS[row.original.payment_status] ?? "grey"}>
-        {PAYMENT_STATUS_LABELS[row.original.payment_status] ?? row.original.payment_status}
+      <Badge size="xsmall" color={badgeColorFor(row.original.payment_status)}>
+        {labelFor(PAYMENT_STATUS_LABELS, row.original.payment_status)}
       </Badge>
     ),
   }),
   columnHelper.accessor("delivery_status", {
     header: "Delivery",
     cell: ({ row }) => (
-      <Badge size="xsmall" color={BADGE_COLORS[row.original.delivery_status] ?? "grey"}>
-        {DELIVERY_STATUS_LABELS[row.original.delivery_status] ?? row.original.delivery_status}
+      <Badge size="xsmall" color={badgeColorFor(row.original.delivery_status)}>
+        {labelFor(DELIVERY_STATUS_LABELS, row.original.delivery_status)}
       </Badge>
     ),
   }),
@@ -262,7 +189,7 @@ const columns = [
     header: "Placed",
     cell: ({ row }) => (
       <Text size="small" leading="compact" className="text-ui-fg-subtle">
-        {formatDate(row.original.created_at)}
+        {formatDateTime(row.original.created_at)}
       </Text>
     ),
   }),
@@ -295,6 +222,7 @@ const filters: DataTableFilter[] = [
 ]
 
 const MaxxOrdersPage = () => {
+  const navigate = useNavigate()
   const [search, setSearch] = useState("")
   const [filtering, setFiltering] = useState<DataTableFilteringState>({})
   const [pagination, setPagination] = useState<DataTablePaginationState>({
@@ -325,6 +253,8 @@ const MaxxOrdersPage = () => {
     getRowId: (order) => order.id,
     rowCount: data?.count ?? 0,
     isLoading,
+    // A row opens the order detail, where the payment and fulfilment actions live.
+    onRowClick: (_event, order) => navigate(`/maxx-orders/${order.id}`),
     filters,
     filtering: { state: filtering, onFilteringChange: setFiltering },
     search: { state: search, onSearchChange: setSearch },
@@ -341,8 +271,9 @@ const MaxxOrdersPage = () => {
           <div className="flex flex-col gap-y-1">
             <Heading level="h1">MaxX Orders</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Orders placed on the MaxX storefront. They are stored in the MaxX order table, so
-              they never appear on the built-in Orders page.
+              Orders placed on the MaxX storefront. Click a row to verify the payment, prepare, pack
+              and dispatch it. They are stored in the MaxX order table, so they never appear on the
+              built-in Orders page.
             </Text>
           </div>
           <div className="flex items-center gap-x-2">

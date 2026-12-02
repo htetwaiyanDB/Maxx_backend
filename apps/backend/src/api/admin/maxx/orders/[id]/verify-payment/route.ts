@@ -1,14 +1,13 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { Modules } from "@medusajs/framework/utils"
+import { isMaxxStaffPaymentDecision } from "../../../../../../lib/maxx-admin-order-detail"
 import { findOrder, requireStaff, updateOrderWithAudit } from "../../../helpers"
-
-const decisions = ["approve", "reject", "partial", "overpaid", "disputed"]
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const staffId = requireStaff(req, res, "PAYMENT")
   if (!staffId) return
   const body = req.body as Record<string, unknown>
-  if (!decisions.includes(String(body.decision))) return res.status(400).json({ code: "INVALID_PAYMENT_DECISION" })
+  if (!isMaxxStaffPaymentDecision(body.decision)) return res.status(400).json({ code: "INVALID_PAYMENT_DECISION" })
   const amount = Number(body.received_amount_mmk)
   if (!Number.isFinite(amount) || amount < 0 || typeof body.payment_method_id !== "string") {
     return res.status(400).json({ code: "INVALID_PAYMENT_VERIFICATION" })

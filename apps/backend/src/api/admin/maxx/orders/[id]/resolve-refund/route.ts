@@ -1,4 +1,5 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { isMaxxStaffRefundDecision } from "../../../../../../lib/maxx-admin-order-detail"
 import { MAXX_MODULE } from "../../../../../../modules/maxx"
 import { requireStaff } from "../../../helpers"
 import { runMaxxOrderMutation } from "../../../../../../workflows/maxx/order-mutation"
@@ -7,7 +8,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const staffId = requireStaff(req, res, "PAYMENT")
   if (!staffId) return
   const body = req.body as Record<string, unknown>
-  if (body.decision !== "refunded" && body.decision !== "refund_failed") {
+  if (!isMaxxStaffRefundDecision(body.decision)) {
     return res.status(400).json({ code: "INVALID_REFUND_DECISION" })
   }
   const refundAmount = Number(body.refund_amount_mmk)

@@ -1,4 +1,5 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { isMaxxStaffFulfillmentStage } from "../../../../../../lib/maxx-admin-order-detail"
 import { findOrder, requireStaff, updateOrderWithAudit } from "../../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
@@ -6,7 +7,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   const stage = body.stage
-  if (stage !== "preparing" && stage !== "packed") return res.status(400).json({ code: "INVALID_FULFILLMENT_STAGE" })
+  if (!isMaxxStaffFulfillmentStage(stage)) return res.status(400).json({ code: "INVALID_FULFILLMENT_STAGE" })
   const { order } = await findOrder(req, req.params.id)
   if (!order) return res.status(404).json({ code: "ORDER_NOT_FOUND" })
   if (order.payment_status !== "paid") {
