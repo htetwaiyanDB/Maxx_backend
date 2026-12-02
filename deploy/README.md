@@ -73,6 +73,20 @@ types every `container.resolve()` as `unknown` and fails on code that builds fin
 Failures roll back: if the build, `db:migrate` or the `/health` check fails, the
 previous build is restored and restarted before the script exits non-zero.
 
+The release script itself is a file in the checkout, and the pipeline starts the
+server's copy of it. A copy that gives up *before* refreshing that checkout would
+give up again, identically, on every later push - so a check about a missing value
+could block the very commit that relaxed it. `deploy.sh` therefore fetches
+`origin/main` and re-executes the refreshed copy once (`MAXX_DEPLOY_SELF_SYNC=0`
+stops the second pass) before it validates anything. If a checkout is ever stuck
+that way, this is the one-time fix, run as root on the server:
+
+```bash
+cd /srv/maxx/backend && git fetch origin main && git reset --hard origin/main
+```
+
+Then push again - or run the workflow by hand from the Actions tab.
+
 ### Repository secrets
 
 `Settings -> Secrets and variables -> Actions -> New repository secret`:
@@ -284,6 +298,9 @@ mid-build without it (`Reached heap limit Allocation failed`).
 | --- | --- |
 | 502 from nginx | `systemctl status maxx-backend`, `journalctl -u maxx-backend -n 100` |
 | Deploy fails on the build | the previous build was restored automatically; the reason is in the workflow log or `journalctl` |
+| Deploy stops with `!! no public origin for file URLs in .../apps/backend/.env` | that `.env` predates `BACKEND_URL` and its CORS lists name no public host. Add `BACKEND_URL=https://apimedusa.winterarc.asia` (keep the file mode 600) or list the host in `ADMIN_CORS`, then redeploy. |
+| Deploy stops with `tar: -: Wrote only 8192 of 10240 bytes` / `tar: Error is not recoverable: exiting now` | the server refused the release before reading the archive, so the pipeline was writing into a closed pipe. The cause is the last `!!` line above it, and nothing was changed on the server. |
+| Deploy keeps failing with the same message after the fix was pushed | the server's checkout is behind and its copy of `deploy.sh` gives up before the `git fetch` that would update it: `cd /srv/maxx/backend && git fetch origin main && git reset --hard origin/main`, then redeploy. `deploy.sh` now self-syncs, so this only affects a checkout older than that change. |
 | `git` deploy fails with a dirty tree | `git -C /srv/maxx/backend status` - the deploy does `git reset --hard`, local edits are discarded on purpose |
 | Certificate not issued | `dig +short apimedusa.winterarc.asia`, then `bash /srv/maxx/backend/deploy/enable-ssl.sh` |
 | Database unreachable | `docker ps`, `docker exec -it postgres-local pg_isready` |

@@ -111,7 +111,13 @@ jobs:
             echo "Deploy finished"
           else
             status=$?
-            echo "::error::ssh exited with $status. Last lines of stderr:"
-            tail -n 20 ~/ssh.err || true
+            echo "::error::the release script on the server failed (exit $status). Its output is above; remote stderr follows."
+            tail -n 30 ~/ssh.err || true
+            # A script that gives up before reading the archive closes the pipe, so
+            # the local tar reports a short write. That is the consequence, not the
+            # cause: the reason is the last "!!" line the script printed.
+            if grep -q 'Wrote only' ~/ssh.err; then
+              echo "::error::the server stopped before the build reached it, so nothing was changed there. The '!!' line above is the check that refused the release."
+            fi
             exit "$status"
           fi

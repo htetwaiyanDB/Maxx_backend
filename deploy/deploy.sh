@@ -61,6 +61,33 @@ die() { printf "\n!! %s\n" "$*" >&2; exit 1; }
 [ -d "$APP_DIR/.git" ] || die "$APP_DIR is not a git checkout - run deploy/setup-server.sh first"
 [ -f "$ENV_FILE" ] || die "$ENV_FILE is missing - copy deploy/env.production.example and fill it in"
 
+# The server runs this file from its own checkout, and the pipeline starts it
+# over SSH. A check that fails before the checkout is refreshed therefore runs
+# again, unchanged, on every later push - which is how a guard about a missing
+# value once blocked the very commit that made the value optional. So refresh the
+# checkout first and hand over to the refreshed script once. stdin is left alone,
+# so --prebuilt still receives its build archive.
+if [ "${MAXX_DEPLOY_SELF_SYNC:-1}" = "1" ]; then
+  running_sha="$(git -C "$APP_DIR" rev-parse HEAD 2>/dev/null || true)"
+  if git -C "$APP_DIR" fetch --prune origin "$BRANCH" >/dev/null 2>&1; then
+    remote_sha="$(git -C "$APP_DIR" rev-parse "origin/$BRANCH" 2>/dev/null || true)"
+    if [ -n "$remote_sha" ] && [ "$remote_sha" != "$running_sha" ]; then
+      log "Refreshing $APP_DIR to origin/$BRANCH before running the release"
+      # Written outside the checkout: the reset further down replaces the file
+      # this process is reading.
+      self_script="$(mktemp /tmp/maxx-deploy.XXXXXX.sh)"
+      if git -C "$APP_DIR" show "origin/$BRANCH:deploy/deploy.sh" >"$self_script"; then
+        chmod +x "$self_script"
+        exec env MAXX_DEPLOY_SELF_SYNC=0 bash "$self_script" "$@"
+      fi
+      rm -f "$self_script"
+      log "Could not read deploy/deploy.sh from origin/$BRANCH, continuing with this copy"
+    fi
+  else
+    log "git fetch failed, continuing with the local checkout"
+  fi
+fi
+
 # The file provider builds every upload and product-export URL from the public
 # origin, and the dashboard links to that value unchanged: a loopback origin
 # releases a build whose images and downloads point at the visitor's own machine.
@@ -97,8 +124,11 @@ if ! is_public_origin "$file_origin"; then
     fi
   done
 fi
-[ -n "$file_origin" ] || die "no public origin for file URLs in $ENV_FILE: set BACKEND_URL to this backend's public origin (e.g. https://apimedusa.winterarc.asia) and list it in ADMIN_CORS"
+[ -n "$file_origin" ] || die "no public origin for file URLs in $ENV_FILE: add BACKEND_URL=https://<this backend's public host> to that file (or list the host in ADMIN_CORS) and run the deploy again - a build released without it links every upload and export to the visitor's own machine"
 log "File and export URLs will use $file_origin (from $file_origin_source)"
+if [ "$file_origin_source" != "BACKEND_URL" ]; then
+  printf "   note: BACKEND_URL in %s is not a public origin. Set it to %s when convenient, so file URLs no longer depend on the CORS lists.\n" "$ENV_FILE" "$file_origin"
+fi
 
 # One deploy at a time: a second push while a build is running would fight over
 # the same output folder.

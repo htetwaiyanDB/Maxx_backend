@@ -1,0 +1,5 @@
+# Shell scripts are run by bash on Linux, where a CRLF line ending turns
+# `set -Eeuo pipefail` into `set: p: invalid option name`. Git's own
+# `core.autocrlf=true` on a Windows client would otherwise hand out CRLF copies,
+# so the release scripts are pinned to LF no matter who checks them out.
+*.sh text eol=lf
