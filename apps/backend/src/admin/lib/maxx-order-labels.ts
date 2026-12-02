@@ -171,6 +171,35 @@ export function formatDateTime(value: string | null) {
   })
 }
 
+/**
+ * How long ago something happened, in the words the activity feed uses
+ * ("3 minutes ago"). The exact timestamp is the tooltip's job, as on the
+ * dashboard's own order timeline.
+ */
+export function formatRelativeTime(value: string | null) {
+  if (!value) return "—"
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return "—"
+
+  const elapsedSeconds = Math.round((parsed.getTime() - Date.now()) / 1000)
+  const formatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" })
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["year", 60 * 60 * 24 * 365],
+    ["month", 60 * 60 * 24 * 30],
+    ["day", 60 * 60 * 24],
+    ["hour", 60 * 60],
+    ["minute", 60],
+  ]
+
+  for (const [unit, secondsPerUnit] of units) {
+    if (Math.abs(elapsedSeconds) >= secondsPerUnit) {
+      return formatter.format(Math.round(elapsedSeconds / secondsPerUnit), unit)
+    }
+  }
+
+  return "less than a minute ago"
+}
+
 /** Json columns are typed as objects here; only scalars are worth printing. */
 export function textValue(value: unknown): string {
   if (value === null || value === undefined) return ""

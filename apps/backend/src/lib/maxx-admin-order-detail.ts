@@ -264,6 +264,7 @@ export type MaxxStaffOrderDetail = {
   cancelled_reason: string | null
   items: MaxxOrderItemSnapshot[]
   item_count: number
+  metadata: JsonRecord | null
   payment_instructions: unknown
   payment_evidence: unknown
   payment_verification: JsonRecord | null
@@ -308,6 +309,7 @@ export function toStaffOrderDetail(order: JsonRecord): MaxxStaffOrderDetail {
     cancelled_reason: firstText(order.cancelled_reason),
     items,
     item_count: items.reduce((total, item) => total + item.quantity, 0),
+    metadata: asRecord(order.metadata),
     payment_instructions: order.payment_instructions ?? null,
     payment_evidence: order.payment_evidence ?? null,
     payment_verification: asRecord(order.payment_verification),

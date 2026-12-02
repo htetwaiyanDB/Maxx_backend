@@ -52,6 +52,7 @@ export type MaxxOrderDetail = {
   cancelled_reason: string | null
   items: MaxxOrderItem[]
   item_count: number
+  metadata: Record<string, unknown> | null
   payment_instructions: unknown
   payment_evidence: unknown
   payment_verification: Record<string, unknown> | null
