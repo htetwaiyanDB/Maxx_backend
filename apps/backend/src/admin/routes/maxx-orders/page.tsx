@@ -271,9 +271,8 @@ const MaxxOrdersPage = () => {
           <div className="flex flex-col gap-y-1">
             <Heading level="h1">MaxX Orders</Heading>
             <Text size="small" className="text-ui-fg-subtle">
-              Orders placed on the MaxX storefront. Click a row to verify the payment, prepare, pack
-              and dispatch it. They are stored in the MaxX order table, so they never appear on the
-              built-in Orders page.
+              Orders placed on the MaxX storefront. Open one to verify the payment, prepare, pack
+              and dispatch it.
             </Text>
           </div>
           <div className="flex items-center gap-x-2">
@@ -307,18 +306,17 @@ const MaxxOrdersPage = () => {
 }
 
 /**
- * Root-level sidebar entry, on purpose.
+ * Sits inside the built-in Orders section, next to Orders and Draft Orders.
  *
- * `nested: "/orders"` would file this page inside the built-in Orders section and
- * hide it until that section is opened. Left out, the dashboard renders the page
- * as its own top-level item (`SidebarRoutes` appends non-nested extension items
- * after the core routes), so staff see **Orders** and **MaxX Orders** as two
- * separate destinations - which is what they are: MaxX orders live in the
- * module's `maxx_order` table, Medusa orders in the core `order` table.
+ * `nested: "/orders"` is what files the page there: staff open Orders and see
+ * every order entry the project has in one place, instead of a separate MaxX
+ * destination further down the sidebar. The page keeps its own route
+ * (`/maxx-orders`), so nothing about Medusa's own Orders pages changes.
  */
 export const config = defineRouteConfig({
   label: "MaxX Orders",
   icon: ShoppingBag,
+  nested: "/orders",
 })
 
 export default MaxxOrdersPage
