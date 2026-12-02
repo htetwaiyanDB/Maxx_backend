@@ -120,6 +120,31 @@ database connection still comes from `.env`.
 `./src/scripts/seed-demo-products.ts` is test data only (50 placeholder products
 for pagination) - do not run it on the live store.
 
+### What the storefront needs from the catalog
+
+Two things decide whether a product looks alive on the storefront, and both come
+from the backend, not the storefront code:
+
+- **Photos.** The product card renders `thumbnail`/`images` exactly as the store
+  API returns them, so a product without either shows the "no image"
+  placeholder. `seed-motorcycle-parts.ts` attaches the photos shipped under
+  `apps/backend/static` while it creates the catalog, and the migration script
+  `src/migration-scripts/demo-product-media.ts` attaches the same photos to demo
+  products that were seeded before that. Photos the shop uploads itself are never
+  replaced. Categories without a photo still need one: Admin -> Products ->
+  <product> -> Media.
+- **Stock.** `GET /store/products` reports `variants.inventory_quantity` for the
+  sales channel of the publishable key, summed over the stock locations linked to
+  that channel. A location that is not linked, or a variant without an inventory
+  level, reads as 0 and the storefront paints the product as sold out.
+  `src/migration-scripts/sales-channel-stock.ts` links every stock location to
+  every sales channel, and gives demo variants without any level the demo
+  starting quantity (20). Real products are never restocked - their stock is set
+  in Admin -> Inventory.
+
+Both migration scripts run once, on the next `medusa db:migrate` (the deploy
+does this), and report what they changed in the deploy log.
+
 Admin users are created with:
 
 ```bash
@@ -204,8 +229,16 @@ Everything is read from `/srv/maxx/backend/apps/backend/.env`. After changing it
   Every upload and product export gets its absolute URL from it, and the
   dashboard links to that URL unchanged. The file provider's own default is
   `http://localhost:9000`, so a missing value makes every download and image
-  point at the visitor's own machine. `deploy.sh` refuses to release a build
-  whose `BACKEND_URL` is missing or a loopback address.
+  point at the visitor's own machine. When it is unset (a `.env` generated before
+  the variable existed), the origin in `ADMIN_CORS` is used instead - it is the
+  address the dashboard is served from - so list the public host there too.
+  `deploy.sh` refuses to release a build when neither value names a public
+  origin.
+- Links already stored with `http://localhost:...` (product exports sitting in
+  the admin notification feed) are repointed at the public origin by
+  `src/migration-scripts/static-file-urls.ts`, which runs as part of
+  `db:migrate` on every deploy. It only rewrites the origin, so uploaded files
+  keep their keys, and it is a no-op once nothing points at loopback.
 - Email notifications are only enabled when both `SENDGRID_API_KEY` and
   `SENDGRID_FROM` are set.
 
@@ -255,3 +288,6 @@ mid-build without it (`Reached heap limit Allocation failed`).
 | Certificate not issued | `dig +short apimedusa.winterarc.asia`, then `bash /srv/maxx/backend/deploy/enable-ssl.sh` |
 | Database unreachable | `docker ps`, `docker exec -it postgres-local pg_isready` |
 | Admin page loads but API calls fail | CORS values in `.env`, and `curl -I https://apimedusa.winterarc.asia/health` |
+| Export download does nothing, or opens `localhost:9000` | `grep -E '^(BACKEND_URL|ADMIN_CORS)=' apps/backend/.env` - the file link is baked from that origin at export time. Fix the value, redeploy (the migration repoints links already in the feed), then export again. |
+| Storefront shows every product as "out of stock" | store API `variants.inventory_quantity` is what the sales channel can sell, not what the warehouse holds. Check the deploy log for `Linked N stock location/sales channel pair(s)` and `Stocked N demo variant(s)`, then set stock in Admin -> Inventory (and link the location under Sales Channel -> Locations if a new warehouse was added). |
+| Storefront shows no product photo | `curl -s -H "x-publishable-api-key: <pk>" 'https://apimedusa.winterarc.asia/store/products?limit=1&fields=*images'` - an empty `images`/`thumbnail` means the product has no photo. Upload it in Admin -> Products -> Media (the URL is baked from `BACKEND_URL`, so it loads from any browser), or check the deploy log for `Attached photos to N demo product(s)`. |

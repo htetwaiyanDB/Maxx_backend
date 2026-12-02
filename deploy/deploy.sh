@@ -61,20 +61,44 @@ die() { printf "\n!! %s\n" "$*" >&2; exit 1; }
 [ -d "$APP_DIR/.git" ] || die "$APP_DIR is not a git checkout - run deploy/setup-server.sh first"
 [ -f "$ENV_FILE" ] || die "$ENV_FILE is missing - copy deploy/env.production.example and fill it in"
 
-# The file provider builds every upload and product-export URL from BACKEND_URL,
-# and the dashboard links to that value unchanged: a missing or loopback value
+# The file provider builds every upload and product-export URL from the public
+# origin, and the dashboard links to that value unchanged: a loopback origin
 # releases a build whose images and downloads point at the visitor's own machine.
 # Checked before anything is touched, so the build that is serving keeps running.
 env_value() {
-  sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed "s/^['\"]//;s/['\"]$//"
+  sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed "s/^['\"]//;s/['\"]$//" | tr -d '\r'
 }
 
-public_backend_url="$(env_value BACKEND_URL)"
-case "$public_backend_url" in
-  "" | *localhost* | *127.0.0.1* | *0.0.0.0*)
-    die "BACKEND_URL in $ENV_FILE must be this backend's public origin (e.g. https://apimedusa.winterarc.asia), found '${public_backend_url:-<unset>}'"
-    ;;
-esac
+# An absolute http(s) URL that is not a loopback address.
+is_public_origin() {
+  case "$1" in
+    http://* | https://*) ;;
+    *) return 1 ;;
+  esac
+  case "$1" in
+    *"//localhost"* | *"//127."* | *"//0.0.0.0"* | *"//[::1]"*) return 1 ;;
+  esac
+  return 0
+}
+
+# Same precedence as resolvePublicOrigin() in
+# apps/backend/src/lib/public-file-url.ts: BACKEND_URL, then the origins the CORS
+# lists already allow - a checkout whose .env was generated before BACKEND_URL
+# existed still names the dashboard's public address there.
+file_origin="$(env_value BACKEND_URL)"
+file_origin_source="BACKEND_URL"
+if ! is_public_origin "$file_origin"; then
+  file_origin=""
+  for candidate in $(printf '%s\n' "$(env_value ADMIN_CORS)" "$(env_value STORE_CORS)" "$(env_value AUTH_CORS)" | tr ',' ' '); do
+    if is_public_origin "$candidate"; then
+      file_origin="$candidate"
+      file_origin_source="the CORS lists"
+      break
+    fi
+  done
+fi
+[ -n "$file_origin" ] || die "no public origin for file URLs in $ENV_FILE: set BACKEND_URL to this backend's public origin (e.g. https://apimedusa.winterarc.asia) and list it in ADMIN_CORS"
+log "File and export URLs will use $file_origin (from $file_origin_source)"
 
 # One deploy at a time: a second push while a build is running would fight over
 # the same output folder.

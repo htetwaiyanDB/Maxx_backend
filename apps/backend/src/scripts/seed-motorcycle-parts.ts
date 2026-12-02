@@ -10,6 +10,8 @@ import {
   createProductCategoriesWorkflow,
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows"
+import { DEMO_SEED_KEY, DEMO_STOCK_QUANTITY, demoPhotosFor } from "../lib/demo-catalog"
+import { resolveStaticFilesUrl } from "../lib/public-file-url"
 
 const FX_MMK_PER_EUR = 2304
 const products = [
@@ -50,6 +52,9 @@ const products = [
 export default async function seedMotorcycleParts({ container }: ExecArgs) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
+  // Photos are published by the file provider under the same public origin, so
+  // the seeded products point at the /static copies shipped in the repository.
+  const staticFilesUrl = resolveStaticFilesUrl(process.env)
   const [{ data: salesChannels }, { data: shippingProfiles }, { data: categories }, { data: stores }, { data: regions }, { data: locations }, { data: existing }] = await Promise.all([
     query.graph({ entity: "sales_channel", fields: ["id", "name"] }),
     query.graph({ entity: "shipping_profile", fields: ["id"] }),
@@ -103,6 +108,7 @@ export default async function seedMotorcycleParts({ container }: ExecArgs) {
       manage_inventory: true,
       allow_backorder: false,
     }))
+    const photos = demoPhotosFor(handle, staticFilesUrl)
     const { result } = await createProductsWorkflow(container).run({
       input: {
         products: [{
@@ -110,11 +116,15 @@ export default async function seedMotorcycleParts({ container }: ExecArgs) {
           handle,
           description: `${description} Brand: ${brand}. Demo catalog item; confirm fitment, specifications, and stock before sale.`,
           status: ProductStatus.PUBLISHED,
-          metadata: { brand, demo_seed: "maxx-motorcycle-parts-v1", price_currency_note: "MMK prices are the source; other currencies are demo conversions." },
+          metadata: { brand, demo_seed: DEMO_SEED_KEY, price_currency_note: "MMK prices are the source; other currencies are demo conversions." },
           category_ids: [categoryIds.get(category)!],
           sales_channels: salesChannels.map((salesChannel: { id: string }) => ({ id: salesChannel.id })),
           shipping_profile_id: shippingProfile.id,
           options: [{ title: optionName, values: [...optionValues] }],
+          // Without a photo the storefront has nothing to paint in the product
+          // card, so the shipped demo photos are attached at creation time.
+          images: photos.map((url) => ({ url })),
+          ...(photos[0] ? { thumbnail: photos[0] } : {}),
           variants,
         }],
       },
@@ -132,7 +142,7 @@ export default async function seedMotorcycleParts({ container }: ExecArgs) {
     const inventoryLevels = variants.flatMap((variant: any) => (variant.inventory_items ?? []).map((item: any) => ({
       inventory_item_id: item.inventory_item_id,
       location_id: locations[0].id,
-      stocked_quantity: 20,
+      stocked_quantity: DEMO_STOCK_QUANTITY,
     })))
     if (inventoryLevels.length) await createInventoryLevelsWorkflow(container).run({ input: { inventory_levels: inventoryLevels } })
     const search = container.resolve(Modules.SEARCH)

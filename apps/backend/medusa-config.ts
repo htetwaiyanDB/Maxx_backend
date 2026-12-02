@@ -1,7 +1,7 @@
 import { loadEnv, defineConfig } from '@medusajs/framework/utils'
 import { adminBrandingViteConfig } from './src/lib/admin-branding'
 import { assertMaxxRuntimeConfig } from './src/lib/maxx-config'
-import { resolveStaticFilesUrl } from './src/lib/public-file-url'
+import { isLoopbackUrl, resolveStaticFilesUrl } from './src/lib/public-file-url'
 
 loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 
@@ -9,6 +9,20 @@ loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 // environment is unsafe, for example stock reservations enabled without a stock
 // location. Codes are documented in .env.template.
 assertMaxxRuntimeConfig()
+
+const staticFilesUrl = resolveStaticFilesUrl(process.env)
+
+// A loopback prefix means every exported CSV and every uploaded image is linked
+// by an address that only exists on this machine, which the admin then opens in
+// the visitor's browser. deploy/deploy.sh refuses to release such a build, so
+// this only fires when a running process has the wrong environment - say so
+// instead of serving links that silently fail.
+if (process.env.NODE_ENV === 'production' && isLoopbackUrl(staticFilesUrl)) {
+  console.warn(
+    `[medusa-config] file URLs resolve to ${staticFilesUrl}. Set BACKEND_URL to this backend's public origin ` +
+      `(e.g. https://apimedusa.winterarc.asia) or downloads and images will not open.`
+  )
+}
 
 const emailNotificationModule = process.env.SENDGRID_API_KEY && process.env.SENDGRID_FROM
   ? [{
@@ -55,7 +69,9 @@ module.exports = defineConfig({
     // provider bakes from `backend_url` and the admin renders as-is. Medusa's
     // default provider is registered without options, so it falls back to
     // http://localhost:9000/static - declaring the module here is what makes
-    // those links point at the public host (BACKEND_URL) instead.
+    // those links point at the public host instead: BACKEND_URL when set, and
+    // otherwise the origin ADMIN_CORS already serves the dashboard from (see
+    // src/lib/public-file-url.ts).
     {
       resolve: "@medusajs/medusa/file",
       options: {
