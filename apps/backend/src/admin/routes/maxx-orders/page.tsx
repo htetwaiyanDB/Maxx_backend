@@ -306,10 +306,19 @@ const MaxxOrdersPage = () => {
   )
 }
 
+/**
+ * Root-level sidebar entry, on purpose.
+ *
+ * `nested: "/orders"` would file this page inside the built-in Orders section and
+ * hide it until that section is opened. Left out, the dashboard renders the page
+ * as its own top-level item (`SidebarRoutes` appends non-nested extension items
+ * after the core routes), so staff see **Orders** and **MaxX Orders** as two
+ * separate destinations - which is what they are: MaxX orders live in the
+ * module's `maxx_order` table, Medusa orders in the core `order` table.
+ */
 export const config = defineRouteConfig({
   label: "MaxX Orders",
   icon: ShoppingBag,
-  nested: "/orders",
 })
 
 export default MaxxOrdersPage
