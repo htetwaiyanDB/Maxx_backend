@@ -104,7 +104,9 @@ const ACCENT_CSS = `
   html:root {
     --maxx-logo: url("${LOGO}");
     --maxx-mark: url("${MARK}");
-    --maxx-nav-icon: #a64b50;
+    --maxx-nav-icon: #667085;
+    --maxx-nav-active: ${RED_DEEP};
+    --maxx-nav-focus: ${RED};
     --bg-interactive: ${RED};
     --fg-interactive: ${RED};
     --fg-interactive-hover: ${RED_HOVER};
@@ -121,7 +123,9 @@ const ACCENT_CSS = `
 
   html.dark:root,
   html[data-mode="dark"]:root {
-    --maxx-nav-icon: #ff9aa0;
+    --maxx-nav-icon: #aeb6c3;
+    --maxx-nav-active: #ff9aa0;
+    --maxx-nav-focus: #ff9aa0;
     --bg-interactive: ${RED_ON_DARK};
     --fg-interactive: #ff6b72;
     --fg-interactive-hover: #ff9aa0;
@@ -190,35 +194,47 @@ const SIDEBAR_LOGO_CSS = `
 `
 
 /**
- * The sidebar navigation is a list of `NavLink`s (see `nav-item` of the
- * dashboard): every entry carries `text-ui-fg-subtle` and the open section gets
- * `bg-ui-bg-base` plus `text-ui-fg-base`, which is what the two rules below key
- * on. The current section is tinted with the accent and marked with a bar of it
- * on the leading edge, so the entries are told apart from each other at a
- * glance; the icons keep a muted shade of the accent when idle and turn fully
- * red when their entry is open or hovered.
- *
- * `--bg-highlight`, `--bg-interactive` and `--fg-interactive` are the accent
- * tokens set above, so the colours follow the theme without repeating them.
+ * The dashboard marks an active NavLink with `bg-ui-bg-base`. Keep idle links
+ * neutral, give the current page one clear accent, and preserve a visible focus
+ * ring for keyboard users. Nested links use a dot to show their hierarchy.
  */
 const NAV_CSS = `
-  aside a > div > svg {
+  aside nav a {
+    min-height: 36px;
+    padding-top: 5px;
+    padding-bottom: 5px;
+    transition: background-color 160ms ease, color 160ms ease;
+  }
+
+  aside nav ul li {
+    height: auto;
+    min-height: 30px;
+  }
+
+  aside nav ul a {
+    min-height: 30px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
+  aside nav a > div > svg {
     color: var(--maxx-nav-icon) !important;
     transition: color 150ms ease;
   }
 
-  aside a.text-ui-fg-subtle:hover {
-    background-color: var(--bg-highlight) !important;
-    color: var(--fg-interactive) !important;
+  aside nav a:not(.bg-ui-bg-base):hover {
+    background-color: var(--bg-subtle-hover) !important;
+    color: var(--fg-base) !important;
   }
 
-  aside a.text-ui-fg-subtle:hover > div > svg {
-    color: var(--fg-interactive) !important;
+  aside nav a:not(.bg-ui-bg-base):hover > div > svg {
+    color: var(--maxx-nav-active) !important;
   }
 
   aside a.bg-ui-bg-base {
     background-color: var(--bg-highlight) !important;
-    color: var(--fg-interactive) !important;
+    color: var(--maxx-nav-active) !important;
+    box-shadow: none !important;
     position: relative !important;
   }
 
@@ -227,27 +243,43 @@ const NAV_CSS = `
   }
 
   aside a.bg-ui-bg-base > div > svg {
-    color: var(--bg-interactive) !important;
+    color: var(--maxx-nav-active) !important;
   }
 
-  /* Leading bar of the open entry. It is a pseudo element rather than a
-     shadow, so the ring the dashboard paints for keyboard focus through
-     box-shadow survives. */
-  aside a.bg-ui-bg-base::before {
+  aside nav a.bg-ui-bg-base::before {
     content: "" !important;
     position: absolute !important;
-    top: 0.3125rem !important;
-    bottom: 0.3125rem !important;
+    top: 7px !important;
+    bottom: 7px !important;
     left: 0 !important;
-    width: 0.125rem !important;
-    border-radius: 0.125rem !important;
-    background-color: var(--bg-interactive) !important;
+    width: 3px !important;
+    border-radius: 3px !important;
+    background-color: var(--maxx-nav-active) !important;
   }
 
-  /* The settings entry sits in its own section below the navigation, so that
-     section is separated from the list above it. */
+  aside nav ul a.bg-ui-bg-base::before {
+    top: 50% !important;
+    bottom: auto !important;
+    left: 18px !important;
+    width: 5px !important;
+    height: 5px !important;
+    border-radius: 50% !important;
+    transform: translateY(-50%);
+  }
+
+  aside a:focus-visible {
+    box-shadow: 0 0 0 2px var(--maxx-nav-focus) !important;
+  }
+
   aside div[class~="py-3"][class~="px-3"][class~="gap-y-2"] {
-    border-top: 1px dashed var(--border-base);
+    border-top: 1px solid var(--border-base);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    aside nav a,
+    aside nav a > div > svg {
+      transition: none !important;
+    }
   }
 `
 
