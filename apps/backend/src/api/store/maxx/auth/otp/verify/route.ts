@@ -51,6 +51,10 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
   if (email && (!EMAIL_PATTERN.test(email) || email.length > 254)) {
     return res.status(400).json({ code: "INVALID_EMAIL", message: "email must be a valid email address" })
   }
+  const name = typeof body.name === "string" ? body.name.trim() : null
+  if (name && name.length > 200) {
+    return res.status(400).json({ code: "INVALID_NAME", message: "name must be at most 200 characters" })
+  }
 
   const cartId = typeof body.cart_id === "string" ? body.cart_id.trim() : null
   if (cartId !== null && cartId.length === 0) {
@@ -64,6 +68,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       code,
       purpose,
       email,
+      name,
     },
   })
 

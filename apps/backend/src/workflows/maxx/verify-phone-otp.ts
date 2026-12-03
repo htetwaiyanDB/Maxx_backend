@@ -15,6 +15,7 @@ export type VerifyPhoneOtpInput = {
   phone: string
   code: string
   email?: string | null
+  name?: string | null
   /** Optional guard: the client can assert which flow the code belongs to. */
   purpose?: OtpPurpose
 }
@@ -83,6 +84,7 @@ export const verifyPhoneOtpWorkflow = createWorkflow(
         phone_verified_at: verified.verified_at,
         purpose: verified.purpose,
         email: input.email,
+        name: input.name,
       },
     })
 

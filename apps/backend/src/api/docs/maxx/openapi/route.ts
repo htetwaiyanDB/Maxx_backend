@@ -500,6 +500,11 @@ export async function GET(_req: MedusaRequest, res: MedusaResponse) {
                       format: "email",
                       description: "Optional. Links the verified phone to this existing customer, or sets it on the customer created on first sign-in.",
                     },
+                    name: {
+                      type: "string",
+                      maxLength: 200,
+                      description: "Optional customer name. Saved when the customer does not already have a name.",
+                    },
                     cart_id: {
                       type: "string",
                       description: "Optional guest cart to hand over to the customer. A stale or completed cart never fails the sign-in.",

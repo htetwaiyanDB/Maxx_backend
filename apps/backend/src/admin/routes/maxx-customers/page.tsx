@@ -1,0 +1,124 @@
+import { defineRouteConfig } from "@medusajs/admin-sdk"
+import {
+  Alert,
+  Button,
+  Container,
+  createDataTableColumnHelper,
+  DataTable,
+  Heading,
+  Text,
+  useDataTable,
+} from "@medusajs/ui"
+import { keepPreviousData, useQuery } from "@tanstack/react-query"
+import { useEffect, useMemo, useState } from "react"
+import { useNavigate } from "react-router-dom"
+import type { DataTablePaginationState } from "@medusajs/ui"
+import { customerContact, customerName, type CustomerRow } from "../../lib/customer-display"
+
+type CustomerResponse = {
+  customers: CustomerRow[]
+  count: number
+}
+
+const PAGE_SIZE = 20
+const columnHelper = createDataTableColumnHelper<CustomerRow>()
+
+const columns = [
+  columnHelper.accessor("email", {
+    header: "Email / phone",
+    cell: ({ row }) => {
+      const contact = customerContact(row.original)
+      return contact.kind === "empty" ? (
+        <Text size="small" className="text-ui-fg-subtle">-</Text>
+      ) : (
+        <a
+          href={`${contact.kind === "email" ? "mailto" : "tel"}:${contact.value}`}
+          className="text-ui-fg-interactive hover:text-ui-fg-interactive-hover"
+          onClick={(event) => event.stopPropagation()}
+        >
+          {contact.value}
+        </a>
+      )
+    },
+  }),
+  columnHelper.display({
+    id: "name",
+    header: "Name",
+    cell: ({ row }) => <Text size="small">{customerName(row.original)}</Text>,
+  }),
+  columnHelper.accessor("has_account", {
+    header: "Account",
+    cell: ({ row }) => <Text size="small" className="text-ui-fg-subtle">{row.original.has_account ? "Registered" : "Guest"}</Text>,
+  }),
+  columnHelper.accessor("created_at", {
+    header: "First seen",
+    cell: ({ row }) => <Text size="small" className="text-ui-fg-subtle">{row.original.created_at ? new Date(row.original.created_at).toLocaleDateString() : "-"}</Text>,
+  }),
+]
+
+async function fetchCustomers(queryString: string): Promise<CustomerResponse> {
+  const response = await fetch(`/admin/customers?${queryString}`, {
+    credentials: "include",
+    headers: { accept: "application/json" },
+  })
+  if (!response.ok) throw new Error(`CUSTOMERS_REQUEST_FAILED_${response.status}`)
+  return (await response.json()) as CustomerResponse
+}
+
+const MaxxCustomersPage = () => {
+  const navigate = useNavigate()
+  const [search, setSearch] = useState("")
+  const [pagination, setPagination] = useState<DataTablePaginationState>({ pageIndex: 0, pageSize: PAGE_SIZE })
+
+  useEffect(() => {
+    setPagination((current) => current.pageIndex === 0 ? current : { ...current, pageIndex: 0 })
+  }, [search])
+
+  const queryString = useMemo(() => {
+    const params = new URLSearchParams({
+      fields: "+*addresses",
+      limit: String(pagination.pageSize),
+      offset: String(pagination.pageIndex * pagination.pageSize),
+    })
+    if (search.trim()) params.set("q", search.trim())
+    return params.toString()
+  }, [pagination, search])
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["maxx-customers", queryString],
+    queryFn: () => fetchCustomers(queryString),
+    placeholderData: keepPreviousData,
+  })
+
+  const table = useDataTable({
+    data: data?.customers ?? [],
+    columns,
+    getRowId: (customer) => customer.id,
+    rowCount: data?.count ?? 0,
+    isLoading,
+    onRowClick: (_event, customer) => navigate(`/customers/${customer.id}`),
+    search: { state: search, onSearchChange: setSearch },
+    pagination: { state: pagination, onPaginationChange: setPagination },
+  })
+
+  return (
+    <Container className="divide-y p-0">
+      <DataTable instance={table}>
+        <DataTable.Toolbar className="flex flex-col items-start justify-between gap-3 md:flex-row md:items-center">
+          <Heading level="h1">Customers</Heading>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="small" variant="secondary" onClick={() => navigate("/customers/create")}>Create</Button>
+            <DataTable.Search placeholder="Search customers" />
+          </div>
+        </DataTable.Toolbar>
+        {error ? <div className="px-6 py-4"><Alert variant="error">Could not load customers.</Alert></div> : null}
+        <DataTable.Table />
+        <DataTable.Pagination />
+      </DataTable>
+    </Container>
+  )
+}
+
+export const config = defineRouteConfig({ label: "Customer accounts", nested: "/customers", permissions: "customer:read" })
+
+export default MaxxCustomersPage

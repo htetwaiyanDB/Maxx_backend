@@ -135,13 +135,15 @@ const columns = [
   columnHelper.accessor("customer_name", {
     header: "Customer",
     cell: ({ row }) => (
-      <div className="flex flex-col">
+      <div className="flex min-w-[150px] flex-col gap-y-0.5 py-0.5">
         <Text size="small" leading="compact" weight="plus">
-          {row.original.customer_name || "—"}
+          {row.original.customer_name?.trim() || row.original.phone_number || "—"}
         </Text>
-        <Text size="small" leading="compact" className="text-ui-fg-subtle">
-          {row.original.phone_number}
-        </Text>
+        {row.original.phone_number && row.original.customer_name?.trim() ? (
+          <Text size="xsmall" leading="compact" className="text-ui-fg-subtle tabular-nums">
+            {row.original.phone_number}
+          </Text>
+        ) : null}
       </div>
     ),
   }),
@@ -154,11 +156,18 @@ const columns = [
     ),
   }),
   columnHelper.accessor("order_status", {
-    header: "Order status",
+    header: "Progress",
     cell: ({ row }) => (
-      <Badge size="xsmall" color={badgeColorFor(row.original.order_status)}>
-        {labelFor(ORDER_STATUS_LABELS, row.original.order_status)}
-      </Badge>
+      <div className="flex min-w-[135px] flex-col items-start gap-y-1">
+        <Badge size="xsmall" color={badgeColorFor(row.original.order_status)}>
+          {labelFor(ORDER_STATUS_LABELS, row.original.order_status)}
+        </Badge>
+        {!(["unfulfilled", row.original.order_status].includes(row.original.delivery_status)) ? (
+          <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
+            {labelFor(DELIVERY_STATUS_LABELS, row.original.delivery_status)}
+          </Text>
+        ) : null}
+      </div>
     ),
   }),
   columnHelper.accessor("payment_status", {
@@ -166,14 +175,6 @@ const columns = [
     cell: ({ row }) => (
       <Badge size="xsmall" color={badgeColorFor(row.original.payment_status)}>
         {labelFor(PAYMENT_STATUS_LABELS, row.original.payment_status)}
-      </Badge>
-    ),
-  }),
-  columnHelper.accessor("delivery_status", {
-    header: "Delivery",
-    cell: ({ row }) => (
-      <Badge size="xsmall" color={badgeColorFor(row.original.delivery_status)}>
-        {labelFor(DELIVERY_STATUS_LABELS, row.original.delivery_status)}
       </Badge>
     ),
   }),

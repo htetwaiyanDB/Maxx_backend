@@ -3,12 +3,14 @@ import type { MedusaContainer } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, CustomerWorkflowEvents, generateJwtToken, Modules } from "@medusajs/framework/utils"
 import { emitEventStep } from "@medusajs/medusa/core-flows"
 import { buildCustomerAuthClaims, PHONE_AUTH_PROVIDER, shouldIssueCustomerSession } from "../../modules/maxx/session"
+import { syncCustomerProfile } from "../../lib/customer-profile"
 
 export type IssuePhoneCustomerSessionInput = {
   phone_number: string
   phone_verified_at: string
   purpose: string
   email?: string | null
+  name?: string | null
 }
 
 type PhoneCustomer = {
@@ -98,16 +100,30 @@ const resolvePhoneCustomerStep = createStep(
     if (!customerId) {
       const created = await customerService.createCustomers({
         email: input.email ?? null,
+        first_name: input.name ?? null,
         phone: input.phone_number,
         has_account: true,
         metadata: {
           created_via: PHONE_AUTH_PROVIDER,
           phone_verified_at: input.phone_verified_at,
+          ...(input.name ? { name: input.name } : {}),
         },
       })
       customerId = created.id
       rollback.created_customer_id = created.id
       createdCustomers.push({ id: created.id })
+    } else {
+      try {
+        await syncCustomerProfile(container, customerId, {
+          name: input.name,
+          email: input.email,
+          phone: input.phone_number,
+        })
+      } catch (error) {
+        container.resolve(ContainerRegistrationKeys.LOGGER).warn(
+          `Could not sync customer profile ${customerId}: ${error instanceof Error ? error.message : "unknown error"}`
+        )
+      }
     }
 
     if (authIdentityId) {

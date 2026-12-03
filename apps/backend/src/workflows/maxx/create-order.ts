@@ -16,6 +16,7 @@ import {
   type MaxxReservationLine,
 } from "../../lib/inventory-reservations"
 import { MAXX_MODULE } from "../../modules/maxx"
+import { syncCustomerProfile } from "../../lib/customer-profile"
 import {
   assertIdempotencyKey,
   assertVoucherEligibility,
@@ -469,6 +470,19 @@ const finalizeCheckoutStep = createStep(
         total_mmk: prepared.total_mmk,
       },
     })
+
+    if (prepared.customer_id) {
+      try {
+        await syncCustomerProfile(container, prepared.customer_id, {
+          name: prepared.profile.customer_name,
+          phone: prepared.profile.phone_number,
+        })
+      } catch (error) {
+        container.resolve(ContainerRegistrationKeys.LOGGER).warn(
+          `Could not sync customer profile ${prepared.customer_id}: ${error instanceof Error ? error.message : "unknown error"}`
+        )
+      }
+    }
 
     return new StepResponse(
       { order, replayed: false },
