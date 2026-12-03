@@ -5,12 +5,14 @@ import {
   FocusModal,
   Heading,
   Input,
+  IconButton,
   Label,
   Select,
   Text,
   Textarea,
   toast,
 } from "@medusajs/ui"
+import { XMark } from "@medusajs/icons"
 import { useState } from "react"
 import { postMaxxOrderAction } from "../../../lib/maxx-order-api"
 import {
@@ -501,25 +503,24 @@ function ActionForm({
         if (!open && !isSaving) onClose()
       }}
     >
-      <FocusModal.Content>
-        <FocusModal.Header>
-          <div className="flex items-center justify-end gap-x-2">
-            <Button size="small" variant="secondary" onClick={onClose} disabled={isSaving}>
-              Cancel
-            </Button>
-            <Button size="small" onClick={() => void submit()} isLoading={isSaving}>
-              Save
-            </Button>
+      <FocusModal.Content className="inset-0 m-auto h-fit max-h-[calc(100vh-32px)] w-[calc(100vw-32px)] max-w-[560px]">
+        <div className="border-ui-border-base flex items-start justify-between gap-x-4 border-b px-6 py-4">
+          <div className="flex min-w-0 flex-col gap-y-1">
+            <FocusModal.Title asChild>
+              <Heading level="h2">{ACTION_LABELS[action]}</Heading>
+            </FocusModal.Title>
+            <FocusModal.Description className="txt-compact-small text-ui-fg-subtle">
+              {order.display_id} - {order.customer_name}
+            </FocusModal.Description>
           </div>
-        </FocusModal.Header>
-        <FocusModal.Body className="flex flex-col items-center overflow-y-auto">
-          <div className="flex w-full max-w-[720px] flex-col gap-y-6 px-6 py-8">
-            <div className="flex flex-col gap-y-1">
-              <Heading>{ACTION_LABELS[action]}</Heading>
-              <Text size="small" className="text-ui-fg-subtle">
-                {order.display_id} - {order.customer_name}
-              </Text>
-            </div>
+          <FocusModal.Close asChild>
+            <IconButton size="small" variant="transparent" type="button" aria-label="Close" disabled={isSaving}>
+              <XMark />
+            </IconButton>
+          </FocusModal.Close>
+        </div>
+        <FocusModal.Body className="min-h-0 overflow-y-auto">
+          <div className="flex flex-col gap-y-4 px-6 py-5">
             {error ? <Alert variant="error">{error}</Alert> : null}
             {action === "confirm_details" || action === "dispatch" ? (
               <Text size="small" className="text-ui-fg-subtle">
@@ -566,6 +567,19 @@ function ActionForm({
             ) : null}
           </div>
         </FocusModal.Body>
+        <FocusModal.Footer>
+          <Button size="small" variant="secondary" onClick={onClose} disabled={isSaving}>
+            {action === "cancel" ? "Back" : "Cancel"}
+          </Button>
+          <Button
+            size="small"
+            variant={action === "cancel" ? "danger" : "primary"}
+            onClick={() => void submit()}
+            isLoading={isSaving}
+          >
+            {action === "cancel" ? "Cancel order" : "Save"}
+          </Button>
+        </FocusModal.Footer>
       </FocusModal.Content>
     </FocusModal>
   )
