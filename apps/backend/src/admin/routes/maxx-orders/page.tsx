@@ -64,6 +64,29 @@ type MaxxOrderListResponse = {
 
 const PAGE_SIZE = 20
 
+function deliveryDetail(order: MaxxAdminOrder): string | null {
+  const { order_status: orderStatus, delivery_status: deliveryStatus } = order
+  if (!deliveryStatus || deliveryStatus === "unfulfilled" || deliveryStatus === orderStatus) return null
+  if (orderStatus === "packed" && deliveryStatus === "ready_for_dispatch") return null
+  if (orderStatus === "completed" && ["delivered", "delivered_collected", "completed"].includes(deliveryStatus)) return null
+  if (["cancelled", "expired"].includes(orderStatus) && deliveryStatus !== "failed") return null
+  return labelFor(DELIVERY_STATUS_LABELS, deliveryStatus)
+}
+
+function formatPlacedAt(value: string | null): string {
+  if (!value) return "—"
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return "—"
+  const includeYear = date.getFullYear() !== new Date().getFullYear()
+  return date.toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    ...(includeYear ? { year: "numeric" as const } : {}),
+    hour: "2-digit",
+    minute: "2-digit",
+  })
+}
+
 function toIsoDate(value: unknown): string | null {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString()
   if (typeof value !== "string" || !value.trim()) return null
@@ -126,9 +149,11 @@ const columns = [
         <Text size="small" leading="compact" weight="plus">
           {row.original.display_id || row.original.id}
         </Text>
-        <Text size="small" leading="compact" className="text-ui-fg-subtle">
-          {row.original.item_count} item{row.original.item_count === 1 ? "" : "s"}
-        </Text>
+        {row.original.item_count > 1 ? (
+          <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
+            {row.original.item_count} items
+          </Text>
+        ) : null}
       </div>
     ),
   }),
@@ -158,13 +183,13 @@ const columns = [
   columnHelper.accessor("order_status", {
     header: "Progress",
     cell: ({ row }) => (
-      <div className="flex min-w-[135px] flex-col items-start gap-y-1">
+      <div className="flex min-w-[115px] flex-col items-start gap-y-1">
         <Badge size="xsmall" color={badgeColorFor(row.original.order_status)}>
           {labelFor(ORDER_STATUS_LABELS, row.original.order_status)}
         </Badge>
-        {!(["unfulfilled", row.original.order_status].includes(row.original.delivery_status)) ? (
+        {deliveryDetail(row.original) ? (
           <Text size="xsmall" leading="compact" className="text-ui-fg-subtle">
-            {labelFor(DELIVERY_STATUS_LABELS, row.original.delivery_status)}
+            {deliveryDetail(row.original)}
           </Text>
         ) : null}
       </div>
@@ -172,11 +197,23 @@ const columns = [
   }),
   columnHelper.accessor("payment_status", {
     header: "Payment",
-    cell: ({ row }) => (
-      <Badge size="xsmall" color={badgeColorFor(row.original.payment_status)}>
-        {labelFor(PAYMENT_STATUS_LABELS, row.original.payment_status)}
-      </Badge>
-    ),
+    cell: ({ row }) => {
+      const status = row.original.payment_status
+      if (status === "unpaid" || status === "payment_instructions_sent") {
+        return (
+          <Text size="small" leading="compact" className="text-ui-fg-subtle">
+            {status === "unpaid" && ["cancelled", "expired"].includes(row.original.order_status)
+              ? "—"
+              : labelFor(PAYMENT_STATUS_LABELS, status)}
+          </Text>
+        )
+      }
+      return (
+        <Badge size="xsmall" color={badgeColorFor(status)}>
+          {labelFor(PAYMENT_STATUS_LABELS, status)}
+        </Badge>
+      )
+    },
   }),
   columnHelper.accessor("total_mmk", {
     header: "Total (MMK)",
@@ -190,8 +227,8 @@ const columns = [
   columnHelper.accessor("created_at", {
     header: "Placed",
     cell: ({ row }) => (
-      <Text size="small" leading="compact" className="text-ui-fg-subtle">
-        {formatDateTime(row.original.created_at)}
+      <Text size="small" leading="compact" className="text-ui-fg-subtle whitespace-nowrap" title={formatDateTime(row.original.created_at)}>
+        {formatPlacedAt(row.original.created_at)}
       </Text>
     ),
   }),
@@ -269,23 +306,29 @@ const MaxxOrdersPage = () => {
   return (
     <Container className="divide-y p-0">
       <DataTable instance={table}>
-        <DataTable.Toolbar className="flex flex-col items-start justify-between gap-2 md:flex-row md:items-center">
-          <div className="flex flex-col gap-y-1">
-            <Heading level="h1">MaxX Orders</Heading>
-            <Text size="small" className="text-ui-fg-subtle">
-              Orders placed on the MaxX storefront. Open one to verify the payment, prepare, pack
-              and dispatch it.
-            </Text>
+        <DataTable.Toolbar className="flex flex-col items-stretch gap-4">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-y-0.5">
+              <Heading level="h1">MaxX Orders</Heading>
+              <Text size="small" className="text-ui-fg-subtle">Storefront orders</Text>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button size="small" variant="secondary" isLoading={isFetching} onClick={() => void refetch()}>
+                Refresh
+              </Button>
+              <Button size="small" variant="secondary" asChild>
+                <a href={`/admin/maxx/reports/orders-csv?${queryString}`}>Export CSV</a>
+              </Button>
+            </div>
           </div>
-          <div className="flex items-center gap-x-2">
-            <Button size="small" variant="secondary" isLoading={isFetching} onClick={() => void refetch()}>
-              Refresh
-            </Button>
-            <Button size="small" variant="secondary" asChild>
-              <a href={`/admin/maxx/reports/orders-csv?${queryString}`}>Export CSV</a>
-            </Button>
-            <DataTable.Search placeholder="Order number, phone or name" />
-            <DataTable.FilterMenu tooltip="Filter orders" />
+          <div className="flex items-center justify-between gap-3 border-t border-ui-border-base pt-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <DataTable.Search placeholder="Search order, name or phone" />
+              <DataTable.FilterMenu tooltip="Filter orders" />
+            </div>
+            <Text size="small" className="text-ui-fg-subtle hidden whitespace-nowrap sm:block">
+              {data?.count ?? 0} order{data?.count === 1 ? "" : "s"}
+            </Text>
           </div>
         </DataTable.Toolbar>
         {needsAllowlist ? (
