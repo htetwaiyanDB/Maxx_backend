@@ -295,21 +295,27 @@ const LOGIN_LOGO_CSS = `
 /**
  * Medusa's route create/edit forms use FocusModal, whose default `inset-2`
  * makes the dialog nearly fill the viewport. Keep its header, footer, and
- * built-in scrolling while giving those forms a centered window. The selector
- * skips custom-sized dialogs and the stacked modal's inset overrides.
+ * built-in scrolling while giving those forms a centered window. Many core
+ * forms have a 720px-wide inner layout, so the window needs room around it.
+ * The selector skips custom-sized dialogs and stacked modal overrides.
  */
 const FORM_MODAL_CSS = `
   html body [role="dialog"].inset-2:not([class*="inset-x-"]) {
     inset: 0;
     margin: auto;
-    width: min(720px, calc(100vw - 32px));
+    width: min(960px, calc(100vw - 32px));
     height: min(640px, calc(100dvh - 32px));
     max-width: calc(100vw - 32px);
     max-height: calc(100dvh - 32px);
   }
 
-  html body [role="dialog"].inset-2:not([class*="inset-x-"]):has([role="tablist"]) {
-    width: min(960px, calc(100vw - 32px));
+  html body [role="dialog"].inset-2:not([class*="inset-x-"]):has([class*="grid-cols-[1fr_560px]"]) {
+    width: min(1120px, calc(100vw - 32px));
+  }
+
+  html body [role="dialog"].inset-2 [class~="items-center"][class~="py-16"]:not([class*="px-"]) {
+    padding-block: 32px;
+    padding-inline: 24px;
   }
 
   @media (max-width: 640px) {
@@ -318,6 +324,11 @@ const FORM_MODAL_CSS = `
       height: calc(100dvh - 16px);
       max-width: calc(100vw - 16px);
       max-height: calc(100dvh - 16px);
+    }
+
+    html body [role="dialog"].inset-2 [class~="items-center"][class~="py-16"]:not([class*="px-"]) {
+      padding-block: 16px;
+      padding-inline: 16px;
     }
   }
 `
