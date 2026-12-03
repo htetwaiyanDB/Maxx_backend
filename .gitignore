@@ -40,6 +40,10 @@ yarn-error.log*
 # Local archives / backups
 apps/backend/src.zip
 
+# Generated files that must not be committed
+_openapi_tmp/
+apps/backend/static/private-*.csv
+
 # Local env files
 **/.env
 **/.env.local
