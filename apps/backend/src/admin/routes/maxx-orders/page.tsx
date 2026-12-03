@@ -31,7 +31,8 @@ import {
  *
  * MaxX checkout writes to the module's own `maxx_order` table instead of running
  * Medusa's `createOrderWorkflow`, so these rows never appear on the built-in
- * Orders page. This page reads `GET /admin/maxx/orders`, which needs the signed-in
+ * Orders page. The main Orders sidebar link redirects here through the
+ * `order.list` widget. This page reads `GET /admin/maxx/orders`, which needs the signed-in
  * admin user id listed in `MAXX_ADMIN_USER_IDS` (or `MAXX_ORDER_STAFF_IDS`) in the
  * backend `.env`; without it the API answers 403 and the page says so.
  *
@@ -306,12 +307,10 @@ const MaxxOrdersPage = () => {
 }
 
 /**
- * Sits inside the built-in Orders section, next to Orders and Draft Orders.
+ * Sits inside the built-in Orders section as the MaxX order list.
  *
- * `nested: "/orders"` is what files the page there: staff open Orders and see
- * every order entry the project has in one place, instead of a separate MaxX
- * destination further down the sidebar. The page keeps its own route
- * (`/maxx-orders`), so nothing about Medusa's own Orders pages changes.
+ * `nested: "/orders"` keeps this submenu active after the main Orders link
+ * redirects to `/maxx-orders`.
  */
 export const config = defineRouteConfig({
   label: "MaxX Orders",
