@@ -11,6 +11,7 @@ import {
   createProductsWorkflow,
 } from "@medusajs/medusa/core-flows"
 import { DEMO_SEED_KEY, DEMO_STOCK_QUANTITY, demoPhotosFor } from "../lib/demo-catalog"
+import { MOTORCYCLE_CATEGORIES } from "../lib/motorcycle-categories"
 import { resolveStaticFilesUrl } from "../lib/public-file-url"
 
 const FX_MMK_PER_EUR = 2304
@@ -84,7 +85,7 @@ export default async function seedMotorcycleParts({ container }: ExecArgs) {
   const missingCategories = categoryNames.filter((name) => !categories.some((category: { handle: string }) => category.handle === name))
   if (missingCategories.length) {
     await createProductCategoriesWorkflow(container).run({
-      input: { product_categories: missingCategories.map((name) => ({ name, handle: name, is_active: true })) },
+      input: { product_categories: missingCategories.map((handle) => ({ name: MOTORCYCLE_CATEGORIES[handle], handle, is_active: true })) },
     })
   }
   const { data: allCategories } = await query.graph({ entity: "product_category", fields: ["id", "handle"] })
