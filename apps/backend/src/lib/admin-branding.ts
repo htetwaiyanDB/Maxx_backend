@@ -292,8 +292,38 @@ const LOGIN_LOGO_CSS = `
   }
 `
 
+/**
+ * Medusa's route create/edit forms use FocusModal, whose default `inset-2`
+ * makes the dialog nearly fill the viewport. Keep its header, footer, and
+ * built-in scrolling while giving those forms a centered window. The selector
+ * skips custom-sized dialogs and the stacked modal's inset overrides.
+ */
+const FORM_MODAL_CSS = `
+  html body [role="dialog"].inset-2:not([class*="inset-x-"]) {
+    inset: 0;
+    margin: auto;
+    width: min(720px, calc(100vw - 32px));
+    height: min(640px, calc(100dvh - 32px));
+    max-width: calc(100vw - 32px);
+    max-height: calc(100dvh - 32px);
+  }
+
+  html body [role="dialog"].inset-2:not([class*="inset-x-"]):has([role="tablist"]) {
+    width: min(960px, calc(100vw - 32px));
+  }
+
+  @media (max-width: 640px) {
+    html body [role="dialog"].inset-2:not([class*="inset-x-"]) {
+      width: calc(100vw - 16px);
+      height: calc(100dvh - 16px);
+      max-width: calc(100vw - 16px);
+      max-height: calc(100dvh - 16px);
+    }
+  }
+`
+
 const BRANDING_CSS =
-  ACCENT_CSS + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + LOGIN_LOGO_CSS
+  ACCENT_CSS + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + LOGIN_LOGO_CSS + FORM_MODAL_CSS
 
 /** Title the dashboard itself falls back to (see `use-document-title`). */
 const FALLBACK_TITLE = "Medusa"

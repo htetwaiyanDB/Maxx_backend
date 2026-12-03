@@ -15,6 +15,7 @@ You can extend the Medusa Admin to add widgets and new pages. Your customization
 | `widgets/maxx-orders-widget.tsx` | Redirects the built-in **Orders** page to **MaxX Orders** when staff click the main Orders sidebar item or open `/app/orders` directly. Uses history replacement so Back does not return to the empty built-in list. |
 | `lib/maxx-order-*.ts` | Shared admin-side types, labels, formatters and the fetch helpers for both pages. |
 | `i18n/json/en.json` | Dashboard strings (currently the login title). |
+| `../lib/admin-branding.ts` | Injects admin branding and sizes Medusa's full-screen create/edit forms as centered, scrollable popup windows. Multi-step forms receive a wider window; drawers keep their own layout. |
 
 MaxX checkout writes to the `maxx_order` table instead of running `createOrderWorkflow`, so those orders never appear in Medusa's core `order` table. The main **Orders** sidebar link opens the **MaxX Orders** list through the `order.list` redirect widget. **MaxX Orders** remains under **Orders** in the sidebar as the active destination, and order details stay at `/app/maxx-orders/:id`.
 
