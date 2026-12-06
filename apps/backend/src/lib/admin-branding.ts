@@ -392,7 +392,9 @@ const BRANDING_SCRIPT = `
         root.removeAttribute(attribute);
       }
 
-      if (document.title !== brand) {
+      // document.title collapses consecutive spaces when read back, so compare
+      // the title element's text to avoid an endless observer/write cycle.
+      if (document.querySelector("title")?.textContent !== brand) {
         document.title = brand;
       }
     };
