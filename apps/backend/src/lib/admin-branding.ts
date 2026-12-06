@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+
 /**
  * Minimal shape of the Vite plugin used here. Vite's own types are ESM-only,
  * which cannot be imported from this CommonJS module.
@@ -39,54 +42,21 @@ const LOGIN = `html[${LOGIN_ATTRIBUTE}]`
 const RED = "#e50914"
 const RED_HOVER = "#bd0812"
 const RED_DEEP = "#a50710"
-const RED_X = "#ed1018"
 const RED_TINT = "#fff1f1"
 const RED_TINT_HOVER = "#ffe4e4"
 const RED_ON_DARK = "#ff4d55"
-const INK = "#050505"
 
-/** Font the storefront draws its wordmark with. */
-const WORDMARK_FONT = "Arial Black,Arial,Helvetica,sans-serif"
+/** The sidebar and tab use the storefront's exact square favicon artwork. */
+const FAVICON_FILE = "favicon-32x32.png"
 
-/**
- * The storefront's logo: white "MAX" and red "X" on the black tile, underlined
- * by a dark speed line and finished with the red "///" accent.
- */
-const LOGO_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 52" width="168" height="52">' +
-  `<rect width="168" height="52" rx="10" fill="${INK}"/>` +
-  '<text x="84" y="35" text-anchor="middle" letter-spacing="-2"' +
-  ` font-family="${WORDMARK_FONT}" font-size="27" font-weight="900" font-style="italic">` +
-  `<tspan fill="#FFFFFF">MAX</tspan><tspan fill="${RED_X}">X</tspan></text>` +
-  '<path d="M36 41.4 130 38.6 130 40.9 36 43.7Z" fill="#111827"/>' +
-  '<text x="122" y="48.4" text-anchor="middle" letter-spacing=".6"' +
-  ` font-family="${WORDMARK_FONT}" font-size="7" font-weight="900" font-style="italic"` +
-  ` fill="${RED}">///</text>` +
-  "</svg>"
+/** The storefront header uses this transparent logo on its white background. */
+const LOGO_FILE = "max-x-logo-on-light.png"
 
-/** Square mark for the favicon, where the full wordmark would be illegible. */
-const FAVICON_SVG =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">' +
-  `<rect width="32" height="32" rx="7" fill="${INK}"/>` +
-  '<text x="12.4" y="23" text-anchor="middle" letter-spacing="-1"' +
-  ` font-family="${WORDMARK_FONT}" font-size="18" font-weight="900" font-style="italic"` +
-  ' fill="#FFFFFF">M</text>' +
-  '<text x="23.6" y="23" text-anchor="middle"' +
-  ` font-family="${WORDMARK_FONT}" font-size="18" font-weight="900" font-style="italic"` +
-  ` fill="${RED_X}">X</text>` +
-  '<path d="M5 26.5 24 25.5 24.2 26.8 5.2 27.8Z" fill="#111827"/>' +
-  "</svg>"
-
-const dataUri = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`
-
-const LOGO = dataUri(LOGO_SVG)
-const FAVICON = dataUri(FAVICON_SVG)
-
-/**
- * The square mark, which is what the sidebar has room for: its header is a
- * single 24px tile next to the store name.
- */
-const MARK = FAVICON
+/** Load assets only while Vite transforms the admin HTML, not at server startup. */
+function imageDataUri(filename: string): string {
+  const image = readFileSync(join(__dirname, "assets", filename))
+  return `data:image/png;base64,${image.toString("base64")}`
+}
 
 /**
  * The dashboard's accent colour is a set of `@medusajs/ui` CSS custom
@@ -100,10 +70,10 @@ const MARK = FAVICON
  * The logo and the mark are declared here too, so the login page and the
  * sidebar can paint them even though their rules are scoped differently.
  */
-const ACCENT_CSS = `
+const ACCENT_CSS = (logo: string, mark: string) => `
   html:root {
-    --maxx-logo: url("${LOGO}");
-    --maxx-mark: url("${MARK}");
+    --maxx-logo: url("${logo}");
+    --maxx-mark: url("${mark}");
     --maxx-nav-icon: #667085;
     --maxx-nav-active: ${RED_DEEP};
     --maxx-nav-focus: ${RED};
@@ -301,7 +271,7 @@ const LOGIN_LOGO_CSS = `
 
     ${LOGIN} div:has(> div > svg[viewBox="0 0 400 400"]) {
       width: 168px !important;
-      height: 52px !important;
+      height: 45px !important;
       border-radius: 10px !important;
       background-color: transparent !important;
       background-image: var(--maxx-logo) !important;
@@ -365,8 +335,8 @@ const FORM_MODAL_CSS = `
   }
 `
 
-const BRANDING_CSS =
-  ACCENT_CSS + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + LOGIN_LOGO_CSS + FORM_MODAL_CSS
+const brandingCss = (logo: string, mark: string) =>
+  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + LOGIN_LOGO_CSS + FORM_MODAL_CSS
 
 /**
  * Runs in the browser before the dashboard mounts. Watches only the head for
@@ -431,16 +401,18 @@ export function adminBrandingPlugin(): AdminVitePlugin {
   return {
     name: "maxx:admin-branding",
     transformIndexHtml(html) {
+      const favicon = imageDataUri(FAVICON_FILE)
+      const logo = imageDataUri(LOGO_FILE)
       const withFavicon = html.replace(
         /<link rel="icon"[^>]*>/,
-        `<link rel="icon" href="${FAVICON}" />`
+        `<link rel="icon" type="image/png" href="${favicon}" />`
       )
 
       // The dashboard ships without a `<title>` element and only fills
       // `document.title` once it has mounted. Set the brand immediately;
       // the script above preserves it as the dashboard changes routes.
       const head = [
-        `<style>${BRANDING_CSS}</style>`,
+        `<style>${brandingCss(logo, favicon)}</style>`,
         ...(withFavicon.includes("<title")
           ? []
           : [`<title>${ADMIN_BRAND_NAME}</title>`]),
