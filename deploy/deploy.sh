@@ -281,6 +281,28 @@ fi
 
 ensure_dependencies
 
+# Validate and reload nginx before replacing the running backend. The site file
+# is managed by certbot, so only update this separate compression include.
+compression_conf="/etc/nginx/conf.d/maxx-admin-compression.conf"
+compression_backup="$(mktemp)"
+if [ -f "$compression_conf" ]; then
+  cp "$compression_conf" "$compression_backup"
+else
+  : > "$compression_backup"
+fi
+install -m 644 "$APP_DIR/deploy/nginx/admin-compression.conf" "$compression_conf"
+if ! nginx -t || ! systemctl reload nginx; then
+  if [ -s "$compression_backup" ]; then
+    install -m 644 "$compression_backup" "$compression_conf"
+  else
+    rm -f "$compression_conf"
+  fi
+  nginx -t && systemctl reload nginx || true
+  rm -f "$compression_backup"
+  die "nginx could not enable compression; the previous config was restored"
+fi
+rm -f "$compression_backup"
+
 # The running build is moved aside before anything replaces it, so every failure
 # from here on has something to fall back to.
 rm -rf "$PREVIOUS_BUILD_DIR"
@@ -322,28 +344,6 @@ fi
 
 cleanup_after_success
 ensure_certificate
-
-# The existing site file is managed by certbot, so update compression through a
-# separate nginx include instead of replacing the live TLS configuration.
-compression_conf="/etc/nginx/conf.d/maxx-admin-compression.conf"
-compression_backup="$(mktemp)"
-if [ -f "$compression_conf" ]; then
-  cp "$compression_conf" "$compression_backup"
-else
-  : > "$compression_backup"
-fi
-install -m 644 "$APP_DIR/deploy/nginx/admin-compression.conf" "$compression_conf"
-if ! nginx -t || ! systemctl reload nginx; then
-  if [ -s "$compression_backup" ]; then
-    install -m 644 "$compression_backup" "$compression_conf"
-  else
-    rm -f "$compression_conf"
-  fi
-  nginx -t && systemctl reload nginx || true
-  rm -f "$compression_backup"
-  die "nginx could not enable compression; the previous config was restored"
-fi
-rm -f "$compression_backup"
 
 log "$APP_NAME deployed: $(git rev-parse --short HEAD) is live on port $APP_PORT"
 
