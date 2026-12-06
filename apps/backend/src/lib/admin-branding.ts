@@ -24,7 +24,7 @@ type AdminVitePlugin = {
  * attribute that `BRANDING_SCRIPT` puts on `<html>` while that route is
  * rendered.
  */
-export const ADMIN_BRAND_NAME = "Maxx Moto"
+export const ADMIN_BRAND_NAME = "MAX-X  MOTO"
 
 /** Attribute `BRANDING_SCRIPT` puts on `<html>` on the login route. */
 const LOGIN_ATTRIBUTE = "data-maxx-login"
@@ -50,7 +50,7 @@ const WORDMARK_FONT = "Arial Black,Arial,Helvetica,sans-serif"
 
 /**
  * The storefront's logo: white "MAX" and red "X" on the black tile, underlined
- * by a white speed line and finished with the red "///" accent.
+ * by a dark speed line and finished with the red "///" accent.
  */
 const LOGO_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 168 52" width="168" height="52">' +
@@ -58,7 +58,7 @@ const LOGO_SVG =
   '<text x="84" y="35" text-anchor="middle" letter-spacing="-2"' +
   ` font-family="${WORDMARK_FONT}" font-size="27" font-weight="900" font-style="italic">` +
   `<tspan fill="#FFFFFF">MAX</tspan><tspan fill="${RED_X}">X</tspan></text>` +
-  '<path d="M36 41.4 130 38.6 130 40.9 36 43.7Z" fill="#FFFFFF"/>' +
+  '<path d="M36 41.4 130 38.6 130 40.9 36 43.7Z" fill="#111827"/>' +
   '<text x="122" y="48.4" text-anchor="middle" letter-spacing=".6"' +
   ` font-family="${WORDMARK_FONT}" font-size="7" font-weight="900" font-style="italic"` +
   ` fill="${RED}">///</text>` +
@@ -74,7 +74,7 @@ const FAVICON_SVG =
   '<text x="23.6" y="23" text-anchor="middle"' +
   ` font-family="${WORDMARK_FONT}" font-size="18" font-weight="900" font-style="italic"` +
   ` fill="${RED_X}">X</text>` +
-  '<path d="M5 26.5 24 25.5 24.2 26.8 5.2 27.8Z" fill="#FFFFFF"/>' +
+  '<path d="M5 26.5 24 25.5 24.2 26.8 5.2 27.8Z" fill="#111827"/>' +
   "</svg>"
 
 const dataUri = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`
@@ -368,20 +368,15 @@ const FORM_MODAL_CSS = `
 const BRANDING_CSS =
   ACCENT_CSS + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + LOGIN_LOGO_CSS + FORM_MODAL_CSS
 
-/** Title the dashboard itself falls back to (see `use-document-title`). */
-const FALLBACK_TITLE = "Medusa"
-
 /**
  * Runs in the browser before the dashboard mounts and on every later DOM
- * change: marks `<html>` with `data-maxx-login` while the login route is
- * rendered (which is what the login styles key on) and drops the " - Medusa"
- * suffix from the tab title there. The dashboard mounts as a SPA, so route
- * changes are watched instead of handled once.
+ * change: keeps the tab title branded on every admin route and marks `<html>`
+ * with `data-maxx-login` while the login route is rendered. The dashboard
+ * mounts as a SPA, so route changes are watched instead of handled once.
  */
 const BRANDING_SCRIPT = `
   (function () {
     var brand = ${JSON.stringify(ADMIN_BRAND_NAME)};
-    var fallback = ${JSON.stringify(FALLBACK_TITLE)};
     var attribute = ${JSON.stringify(LOGIN_ATTRIBUTE)};
     var root = document.documentElement;
 
@@ -391,22 +386,14 @@ const BRANDING_SCRIPT = `
     };
 
     var apply = function () {
-      if (!isLogin()) {
+      if (isLogin()) {
+        root.setAttribute(attribute, "");
+      } else {
         root.removeAttribute(attribute);
-        return;
       }
 
-      root.setAttribute(attribute, "");
-
-      var title = document.title;
-      if (!title || title === fallback) {
+      if (document.title !== brand) {
         document.title = brand;
-        return;
-      }
-
-      var suffix = " - " + fallback;
-      if (title.slice(-suffix.length) === suffix) {
-        document.title = title.slice(0, -suffix.length);
       }
     };
 
@@ -448,14 +435,13 @@ export function adminBrandingPlugin(): AdminVitePlugin {
       )
 
       // The dashboard ships without a `<title>` element and only fills
-      // `document.title` once it has mounted, which leaves the tab blank until
-      // then. The fallback keeps the stock "Medusa" title; the script above
-      // brands it on the login page.
+      // `document.title` once it has mounted. Set the brand immediately;
+      // the script above preserves it as the dashboard changes routes.
       const head = [
         `<style>${BRANDING_CSS}</style>`,
         ...(withFavicon.includes("<title")
           ? []
-          : [`<title>${FALLBACK_TITLE}</title>`]),
+          : [`<title>${ADMIN_BRAND_NAME}</title>`]),
         `<script>${BRANDING_SCRIPT}</script>`,
         "</head>",
       ].join("\n  ")
