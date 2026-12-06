@@ -138,6 +138,8 @@ write_env() {
 install_nginx_site() {
   log "Installing the nginx site for $DOMAIN"
   mkdir -p /var/www/certbot
+  install -m 644 "$APP_DIR/deploy/nginx/admin-compression.conf" \
+    /etc/nginx/conf.d/maxx-admin-compression.conf
   sed \
     -e "s|__DOMAIN__|$DOMAIN|g" \
     -e "s|__APP_PORT__|$APP_PORT|g" \

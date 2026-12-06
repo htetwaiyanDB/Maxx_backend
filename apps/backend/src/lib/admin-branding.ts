@@ -369,10 +369,10 @@ const BRANDING_CSS =
   ACCENT_CSS + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + LOGIN_LOGO_CSS + FORM_MODAL_CSS
 
 /**
- * Runs in the browser before the dashboard mounts and on every later DOM
- * change: keeps the tab title branded on every admin route and marks `<html>`
- * with `data-maxx-login` while the login route is rendered. The dashboard
- * mounts as a SPA, so route changes are watched instead of handled once.
+ * Runs in the browser before the dashboard mounts. Watches only the head for
+ * dashboard title changes and marks `<html>` with `data-maxx-login` while the
+ * login route is rendered. The dashboard mounts as a SPA, so route changes are
+ * watched instead of handled once.
  */
 const BRANDING_SCRIPT = `
   (function () {
@@ -397,9 +397,9 @@ const BRANDING_SCRIPT = `
       }
     };
 
-    // Attribute changes are not observed, so the marker set above does not
-    // re-enter this callback; the title is idempotent once it is fixed.
-    new MutationObserver(apply).observe(root, {
+    // The dashboard updates its title through React Helmet. Observing the
+    // head avoids running this callback for every change in the admin UI.
+    new MutationObserver(apply).observe(document.head, {
       childList: true,
       subtree: true,
       characterData: true,
