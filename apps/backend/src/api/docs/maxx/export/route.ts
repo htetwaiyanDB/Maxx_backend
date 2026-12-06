@@ -1,13 +1,11 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { maxxOpenApiSpec } from "../openapi/route"
 
 export const AUTHENTICATE = false
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const format = typeof req.query.format === "string" ? req.query.format.toLowerCase() : "json"
-  const specUrl = `${req.protocol}://${req.get("host")}/docs/maxx/openapi`
-  const response = await fetch(specUrl)
-  if (!response.ok) return res.status(502).json({ code: "OPENAPI_SPEC_UNAVAILABLE" })
-  const spec = await response.json() as Record<string, any>
+  const spec = maxxOpenApiSpec()
 
   if (format === "json") {
     res.setHeader("content-disposition", "attachment; filename=maxx-openapi.json")

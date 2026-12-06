@@ -4,22 +4,29 @@ import { requireStaff } from "../helpers"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!requireStaff(req, res, "ADMIN")) return
-  const service = req.scope.resolve(MAXX_MODULE)
-  const orders = await service.listMaxxOrders({}, { take: 10000, order: { created_at: "DESC" } })
-  const counts = (key: "order_status" | "payment_status" | "delivery_status") => orders.reduce((result: Record<string, number>, order: Record<string, any>) => {
-    const state = String(order[key] ?? "unknown")
-    result[state] = (result[state] ?? 0) + 1
-    return result
-  }, {})
   const since = typeof req.query.from === "string" ? new Date(req.query.from) : undefined
   const until = typeof req.query.to === "string" ? new Date(req.query.to) : undefined
-  if ((since && Number.isNaN(since.getTime())) || (until && Number.isNaN(until.getTime()))) {
+  if ((since && Number.isNaN(since.getTime())) || (until && Number.isNaN(until.getTime())) || (since && until && since > until)) {
     return res.status(400).json({ code: "INVALID_DATE_RANGE" })
+  }
+
+  const service = req.scope.resolve(MAXX_MODULE)
+  const pageSize = 500
+  const orders = [] as Awaited<ReturnType<typeof service.listMaxxOrders>>
+  for (let skip = 0; ; skip += pageSize) {
+    const batch = await service.listMaxxOrders({}, { take: pageSize, skip, order: { created_at: "DESC", id: "DESC" } })
+    orders.push(...batch)
+    if (batch.length < pageSize) break
   }
   const filtered = orders.filter((order: Record<string, any>) => {
     const created = new Date(order.created_at)
     return (!since || created >= since) && (!until || created <= until)
   })
+  const counts = (key: "order_status" | "payment_status" | "delivery_status") => filtered.reduce((result: Record<string, number>, order: Record<string, any>) => {
+    const state = String(order[key] ?? "unknown")
+    result[state] = (result[state] ?? 0) + 1
+    return result
+  }, {})
   res.json({
     generated_at: new Date().toISOString(),
     orders_loaded: orders.length,

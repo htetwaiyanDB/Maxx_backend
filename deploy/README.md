@@ -247,8 +247,11 @@ Everything is read from `/srv/maxx/backend/apps/backend/.env`. After changing it
   even for an admin account. Copy the ID from `Settings -> Users` in the
   dashboard after creating the admin user.
 - Phone login needs a real SMS provider: `OTP_PROVIDER=mock` is refused when
-  `NODE_ENV=production`. Until the `TWILIO_*` values are filled in,
-  `POST /store/maxx/auth/otp/send` answers `SMS_OTP_NOT_CONFIGURED`.
+  `NODE_ENV=production`. Use `OTP_PROVIDER=smspoh-verify` with
+  `SMSPOH_API_KEY`, `SMSPOH_API_SECRET`, and `SMSPOH_SENDER_ID`. The old
+  `OTP_PROVIDER=twilio` example is unsupported; if it is still in the server's
+  existing `.env`, change that value there. Until the SMSPoh credentials are
+  filled in, `POST /store/maxx/auth/otp/send` answers `SMS_OTP_NOT_CONFIGURED`.
 - Uploaded images live in `/srv/maxx/static` (the build's `static` folder is a
   symlink to it), so they survive a redeploy. They are served by nginx at
   `/static/...`.

@@ -111,8 +111,16 @@ async function assertVoucherUsageLimits(
 ): Promise<void> {
   if (voucher.total_usage_limit == null && voucher.per_customer_usage_limit == null) return
 
-  const priorOrders = await maxx.listMaxxOrders({ voucher_code: voucher.code }, { take: 10000 })
-  const active = priorOrders.filter((order) => isActiveMaxxOrderStatus(order.order_status))
+  const active: any[] = []
+  const pageSize = 500
+  for (let skip = 0; ; skip += pageSize) {
+    const orders = await maxx.listMaxxOrders(
+      { voucher_code: voucher.code },
+      { take: pageSize, skip, order: { id: "ASC" } }
+    )
+    active.push(...orders.filter((order) => isActiveMaxxOrderStatus(order.order_status)))
+    if (orders.length < pageSize) break
+  }
 
   if (voucher.total_usage_limit != null && active.length >= Number(voucher.total_usage_limit)) {
     throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "VOUCHER_USAGE_LIMIT_REACHED")

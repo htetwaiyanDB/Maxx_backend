@@ -13,9 +13,9 @@
  *   $env:MAXX_PRODUCT_CSV = "C:\path\maxx-moto-demo-products-with-photos.csv"
  *   npx medusa exec ./src/scripts/validate-product-csv.ts
  *
- * Nothing is written unless `MAXX_PRODUCT_CSV_APPLY=true` is set, in which case
- * the rows are handed to `batchProductsWorkflow` - the workflow the admin import
- * confirms - and a failing batch prints the error Medusa hides.
+ * Nothing is written unless `MAXX_PRODUCT_CSV_APPLY=true` is set and validation
+ * finds no blocking problems. Then the rows are handed to
+ * `batchProductsWorkflow`, the workflow the admin import confirms.
  */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
@@ -209,7 +209,7 @@ export default async function validateProductCsv({ container }: ExecArgs) {
     references.set(entity, byId)
   }
 
-  for (const product of toCreate) {
+  for (const product of [...toCreate, ...toUpdate]) {
     const handle = product.handle ?? product.title ?? "(product without handle)"
     for (const channel of product.sales_channels ?? []) {
       addReference("sales_channel", channel?.id, handle)
@@ -293,38 +293,21 @@ export default async function validateProductCsv({ container }: ExecArgs) {
     return
   }
 
-  // Rows already proven to fail are left out of the apply run, so the rest of
-  // the file still imports and the failure is named instead of aborting a batch.
-  const skippedCreates = toCreate.filter(
-    (product) => !!product.handle && existingByHandle.has(product.handle)
-  )
-  const skippedUpdates = toUpdate.filter(
-    (product) => !!product.id && unknownUpdateIds.has(product.id)
-  )
-  const creatable = toCreate.filter((product) => !skippedCreates.includes(product))
-  const updatable = toUpdate.filter((product) => !skippedUpdates.includes(product))
-
-  if (skippedCreates.length) {
-    logger.warn(
-      `Skipping ${skippedCreates.length} product(s) whose handle already exists: ` +
-        skippedCreates.map(describeProduct).join("; ")
-    )
-  }
-  if (skippedUpdates.length) {
-    logger.warn(
-      `Skipping ${skippedUpdates.length} row(s) for unknown product ids: ` +
-        skippedUpdates.map(describeProduct).join("; ")
+  if (problems.length) {
+    throw new MedusaError(
+      MedusaError.Types.INVALID_DATA,
+      "Product CSV has blocking problems; no rows were applied"
     )
   }
 
   // Creates and updates are applied separately so a failing create batch does
   // not take the updates with it, and the failing batch prints its own error.
   const batches = [
-    ...chunk(creatable, APPLY_BATCH_SIZE).map((products) => ({
+    ...chunk(toCreate, APPLY_BATCH_SIZE).map((products) => ({
       create: products,
       update: [] as CsvProduct[],
     })),
-    ...chunk(updatable, APPLY_BATCH_SIZE).map((products) => ({
+    ...chunk(toUpdate, APPLY_BATCH_SIZE).map((products) => ({
       create: [] as CsvProduct[],
       update: products,
     })),

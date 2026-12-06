@@ -2,8 +2,8 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 
 export const AUTHENTICATE = false
 
-export async function GET(_req: MedusaRequest, res: MedusaResponse) {
-  res.json({
+export function maxxOpenApiSpec() {
+  return {
     openapi: "3.0.3",
     info: {
       title: "MaxX Motorcycle Parts API",
@@ -790,5 +790,9 @@ export async function GET(_req: MedusaRequest, res: MedusaResponse) {
         },
       },
     },
-  })
+  }
+}
+
+export async function GET(_req: MedusaRequest, res: MedusaResponse) {
+  res.json(maxxOpenApiSpec())
 }

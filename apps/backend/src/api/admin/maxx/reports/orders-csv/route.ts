@@ -5,7 +5,7 @@ import { requireStaff } from "../../helpers"
 
 function csv(value: unknown) {
   const raw = String(value ?? "")
-  const text = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw
+  const text = /^\s*[=+\-@]/.test(raw) ? `'${raw}` : raw
   return `"${text.replace(/"/g, '""')}"`
 }
 
@@ -16,20 +16,26 @@ function csv(value: unknown) {
  * unfiltered file.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res, "ORDER")) return
 
   const parsed = parseAdminOrderListQuery(req.query as Record<string, unknown>, adminOrderExportOptions())
   if (!parsed.ok) return res.status(400).json({ code: parsed.code })
 
   const service = req.scope.resolve(MAXX_MODULE)
-  const orders = await service.listMaxxOrders(
-    parsed.query.filter as Parameters<typeof service.listMaxxOrders>[0],
-    { take: parsed.query.take, order: parsed.query.order }
-  )
   const lines = [
     ["order_id", "created_at", "order_status", "payment_status", "delivery_status", "customer_name", "phone_number", "region", "township", "subtotal_mmk", "discount_mmk", "delivery_fee_mmk", "total_mmk"].join(","),
-    ...orders.map((order: Record<string, any>) => [order.display_id, order.created_at, order.order_status, order.payment_status, order.delivery_status, order.customer_name, order.phone_number, order.region, order.township, order.subtotal_mmk, order.discount_mmk, order.delivery_fee_mmk, order.total_mmk].map(csv).join(",")),
   ]
+
+  for (let skip = 0; ; skip += parsed.query.take) {
+    const orders = await service.listMaxxOrders(
+      parsed.query.filter as Parameters<typeof service.listMaxxOrders>[0],
+      { take: parsed.query.take, skip, order: parsed.query.order }
+    )
+    lines.push(
+      ...orders.map((order) => [order.display_id, order.created_at, order.order_status, order.payment_status, order.delivery_status, order.customer_name, order.phone_number, order.region, order.township, order.subtotal_mmk, order.discount_mmk, order.delivery_fee_mmk, order.total_mmk].map(csv).join(","))
+    )
+    if (orders.length < parsed.query.take) break
+  }
 
   res.setHeader("content-type", "text/csv; charset=utf-8")
   res.setHeader("content-disposition", "attachment; filename=maxx-orders.csv")

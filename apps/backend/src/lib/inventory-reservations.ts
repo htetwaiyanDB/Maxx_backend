@@ -158,16 +158,19 @@ export async function releaseOrderStockReservations(
   const inventory = container.resolve(Modules.INVENTORY)
   // `external_id` is not a supported list filter, so the rows are narrowed by the
   // `created_by` marker this module writes and then by the order id in metadata.
-  const reservations = await inventory.listReservationItems(
-    { created_by: MAXX_RESERVATION_SOURCE },
-    { take: 10000 }
-  )
-  const ids = reservations
-    .filter((reservation) => {
+  const ids: string[] = []
+  const pageSize = 500
+  for (let skip = 0; ; skip += pageSize) {
+    const reservations = await inventory.listReservationItems(
+      { created_by: MAXX_RESERVATION_SOURCE },
+      { take: pageSize, skip, order: { id: "ASC" } }
+    )
+    for (const reservation of reservations) {
       const metadata = reservation.metadata as Record<string, unknown> | null
-      return metadata?.maxx_order_id === orderId
-    })
-    .map((reservation) => reservation.id)
+      if (metadata?.maxx_order_id === orderId) ids.push(reservation.id)
+    }
+    if (reservations.length < pageSize) break
+  }
   if (!ids.length) return { released: 0, reservation_ids: [] }
   await inventory.deleteReservationItems(ids)
   return { released: ids.length, reservation_ids: ids }

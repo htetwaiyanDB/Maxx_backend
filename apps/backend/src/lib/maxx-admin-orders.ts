@@ -15,7 +15,7 @@ import { isMaxxDeliveryStatus, isMaxxOrderStatus, isMaxxPaymentStatus } from "./
 
 const DEFAULT_LIMIT = 20
 const MAX_LIMIT = 100
-const EXPORT_LIMIT = 10000
+const EXPORT_PAGE_SIZE = 500
 const SORT_NEWEST = "newest"
 const SORT_OLDEST = "oldest"
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/
@@ -25,7 +25,7 @@ export type AdminOrderListQuery = {
   filter: Record<string, unknown>
   take: number
   skip: number
-  order: { created_at: "ASC" | "DESC" }
+  order: { created_at: "ASC" | "DESC"; id: "ASC" | "DESC" }
 }
 
 export type AdminOrderListQueryResult =
@@ -102,7 +102,8 @@ export function parseAdminOrderListQuery(
   const maxLimit = options.maxLimit ?? MAX_LIMIT
   const allowPagination = options.allowPagination ?? true
 
-  const limit = readCount(query.limit, defaultLimit)
+  // Exports use the same filters as the table, but must ignore its page size.
+  const limit = allowPagination ? readCount(query.limit, defaultLimit) : defaultLimit
   if (limit === null || limit < 1 || limit > maxLimit) return { ok: false, code: "INVALID_LIMIT" }
 
   const offset = allowPagination ? readCount(query.offset, 0) : 0
@@ -151,14 +152,17 @@ export function parseAdminOrderListQuery(
       filter,
       take: limit,
       skip: offset,
-      order: { created_at: sort === SORT_OLDEST ? "ASC" : "DESC" },
+      order: {
+        created_at: sort === SORT_OLDEST ? "ASC" : "DESC",
+        id: sort === SORT_OLDEST ? "ASC" : "DESC",
+      },
     },
   }
 }
 
-/** The CSV export reads every matching row instead of one page. */
+/** The CSV export reads every matching row in bounded batches. */
 export function adminOrderExportOptions() {
-  return { defaultLimit: EXPORT_LIMIT, maxLimit: EXPORT_LIMIT, allowPagination: false }
+  return { defaultLimit: EXPORT_PAGE_SIZE, maxLimit: EXPORT_PAGE_SIZE, allowPagination: false }
 }
 
 function asText(value: unknown): string {

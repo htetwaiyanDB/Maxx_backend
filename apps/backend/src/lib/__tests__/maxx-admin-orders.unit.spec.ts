@@ -22,7 +22,7 @@ describe("parseAdminOrderListQuery", () => {
       filter: {},
       take: 20,
       skip: 0,
-      order: { created_at: "DESC" },
+      order: { created_at: "DESC", id: "DESC" },
     })
   })
 
@@ -79,13 +79,13 @@ describe("parseAdminOrderListQuery", () => {
   })
 
   it("only accepts the two known sort directions", () => {
-    expect(expectQuery({ sort: "oldest" }).order).toEqual({ created_at: "ASC" })
+    expect(expectQuery({ sort: "oldest" }).order).toEqual({ created_at: "ASC", id: "ASC" })
     expectCode({ sort: "total" }, "INVALID_SORT")
   })
 
-  it("reads every matching row for the export and ignores the offset", () => {
-    const query = expectQuery({ offset: "40", order_status: "pending" }, adminOrderExportOptions())
-    expect(query.take).toBe(10000)
+  it("uses a fixed export batch size and ignores the table page size and offset", () => {
+    const query = expectQuery({ limit: "10", offset: "40", order_status: "pending" }, adminOrderExportOptions())
+    expect(query.take).toBe(500)
     expect(query.skip).toBe(0)
     expect(query.filter).toEqual({ order_status: ["pending"] })
   })

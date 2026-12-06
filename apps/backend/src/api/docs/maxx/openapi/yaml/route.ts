@@ -1,16 +1,10 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { GET as getOpenApi } from "../route"
+import { maxxOpenApiSpec } from "../route"
 
 export const AUTHENTICATE = false
 
-export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const chunks: string[] = []
-  const response = {
-    json: (document: Record<string, any>) => chunks.push(JSON.stringify(document)),
-  }
-  await getOpenApi(req, response as unknown as MedusaResponse)
-  const document = JSON.parse(chunks[0])
-  res.type("text/yaml; charset=utf-8").send(toYaml(document))
+export async function GET(_req: MedusaRequest, res: MedusaResponse) {
+  res.type("text/yaml; charset=utf-8").send(toYaml(maxxOpenApiSpec()))
 }
 
 function toYaml(value: unknown, indent = 0): string {
