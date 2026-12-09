@@ -160,7 +160,7 @@ const MotorcycleBrandsPage = () => {
     <Container className="p-0">
       <div className="flex items-center justify-between gap-3 px-6 py-4">
         <div>
-          <Text size="large" weight="plus">Motorcycle brands</Text>
+          <Text size="large" weight="plus">Brands</Text>
           <Text size="small" className="text-ui-fg-subtle">Manage the brands shown in the storefront Finder.</Text>
         </div>
         <Button size="small" onClick={startCreate}>Add brand</Button>
@@ -220,5 +220,5 @@ const MotorcycleBrandsPage = () => {
   )
 }
 
-export const config = defineRouteConfig({ label: "Motorcycle brands", icon: Tag, nested: "/products" })
+export const config = defineRouteConfig({ label: "Brands", icon: Tag, nested: "/products", rank: 1 })
 export default MotorcycleBrandsPage

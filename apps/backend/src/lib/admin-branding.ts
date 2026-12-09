@@ -335,8 +335,18 @@ const FORM_MODAL_CSS = `
   }
 `
 
+const BRAND_NAV_CSS = `
+  nav ul > li:has(a[href$="/maxx-motorcycle-brands"]) {
+    order: 1;
+  }
+
+  nav ul > li:has(a[href$="/product-options"]) {
+    order: 2;
+  }
+`
+
 const brandingCss = (logo: string, mark: string) =>
-  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + LOGIN_LOGO_CSS + FORM_MODAL_CSS
+  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + LOGIN_LOGO_CSS + FORM_MODAL_CSS
 
 /**
  * Runs in the browser before the dashboard mounts. Watches only the head for

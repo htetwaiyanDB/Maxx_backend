@@ -15,7 +15,7 @@ npm exec medusa exec ./src/scripts/seed-motorcycle-brands.ts
 
 For a shop-specific list, copy `src/scripts/motorcycle-brands.template.json`, fill its `brands` array, set `MAXX_MOTORCYCLE_BRANDS_FILE` to that reviewed file, and run the same command. Each entry needs `name` and a unique lowercase `slug` such as `honda`; optional fields are `name_my`, `name_en`, and integer `sort_order`. The script checks the full input before writing. Re-running it creates only missing slugs and preserves existing records, including inactive ones.
 
-The Admin dashboard page `/app/maxx-motorcycle-brands` appears under **Products → Motorcycle brands** and lets MaxX admin staff add, edit, archive, and reactivate brands. Archiving sets `is_active=false`, which hides the row from the Finder without removing model or fitment references. The page uses the existing `MAXX_ADMIN_USER_IDS` or `MAXX_ADMIN_STAFF_IDS` authorization.
+The Admin dashboard page `/app/maxx-motorcycle-brands` appears under **Products → Brands**, above Options, and lets MaxX admin staff add, edit, archive, and reactivate brands. Archiving sets `is_active=false`, which hides the row from the Finder without removing model or fitment references. The page uses the existing `MAXX_ADMIN_USER_IDS` or `MAXX_ADMIN_STAFF_IDS` authorization.
 
 Brand names alone are not compatibility data. Populate `motorcycle_model` only from a reviewed brand/model/year/trim catalog. Populate `product_compatibility` only after shop verification of product or variant, brand, optional model and year range, and guarantee status. The seed deliberately creates neither model nor fitment rows.
 
