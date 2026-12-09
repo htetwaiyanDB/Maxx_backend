@@ -1,0 +1,8 @@
+{
+  "brands": [
+    { "name": "Honda", "slug": "honda", "sort_order": 10 },
+    { "name": "Suzuki", "slug": "suzuki", "sort_order": 20 },
+    { "name": "Yamaha", "slug": "yamaha", "sort_order": 30 },
+    { "name": "Kenbo", "slug": "kenbo", "sort_order": 40 }
+  ]
+}
