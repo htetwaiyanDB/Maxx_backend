@@ -294,6 +294,71 @@ const LOGIN_LOGO_CSS = `
   }
 `
 
+/** Give the built-in login a roomier layout without changing its auth flow. */
+const LOGIN_FORM_CSS = `
+  ${LOGIN} div[class*="min-h-dvh"][class*="w-dvw"]:has(> div[class*="max-w-[280px]"]) {
+    width: 100%;
+    padding: 24px 16px;
+  }
+
+  ${LOGIN} div[class*="min-h-dvh"] > div[class*="max-w-[280px]"] {
+    width: min(100%, 420px);
+    max-width: 420px;
+    margin: 0;
+    padding: 36px 40px 24px;
+    border: 1px solid var(--border-base);
+    border-radius: 16px;
+    background: var(--bg-base);
+    box-shadow: 0 12px 36px -20px rgba(17, 24, 39, 0.24),
+      0 2px 8px -4px rgba(17, 24, 39, 0.12);
+  }
+
+  ${LOGIN} div[class*="max-w-[280px]"] > div:first-child {
+    margin-bottom: 24px;
+  }
+
+  ${LOGIN} div[class*="max-w-[280px]"] > div:nth-child(2) {
+    margin-bottom: 28px;
+    gap: 6px;
+  }
+
+  ${LOGIN} div[class*="max-w-[280px]"] > div:nth-child(2) h1 {
+    font-size: 22px;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+    text-align: center;
+  }
+
+  ${LOGIN} div[class*="max-w-[280px]"] form {
+    gap: 20px;
+  }
+
+  ${LOGIN} div[class*="max-w-[280px]"] form > div:first-child {
+    gap: 12px;
+  }
+
+  ${LOGIN} div[class*="max-w-[280px]"] form input {
+    min-height: 44px;
+    font-size: 14px;
+  }
+
+  ${LOGIN} div[class*="max-w-[280px]"] form button[type="submit"] {
+    min-height: 44px;
+    font-weight: 600;
+  }
+
+  ${LOGIN} div[class*="max-w-[280px]"] > span:last-child {
+    margin-block: 24px 0;
+    text-align: center;
+  }
+
+  @media (max-width: 480px) {
+    ${LOGIN} div[class*="min-h-dvh"] > div[class*="max-w-[280px]"] {
+      padding: 32px 24px 24px;
+    }
+  }
+`
+
 /**
  * Medusa's route create/edit forms use FocusModal, whose default `inset-2`
  * makes the dialog nearly fill the viewport. Keep its header, footer, and
@@ -346,7 +411,7 @@ const BRAND_NAV_CSS = `
 `
 
 const brandingCss = (logo: string, mark: string) =>
-  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + LOGIN_LOGO_CSS + FORM_MODAL_CSS
+  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + LOGIN_LOGO_CSS + LOGIN_FORM_CSS + FORM_MODAL_CSS
 
 /**
  * Runs in the browser before the dashboard mounts. Watches only the head for
