@@ -1,7 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Tag } from "@medusajs/icons"
 import Medusa from "@medusajs/js-sdk"
-import { Alert, Badge, Button, Container, Drawer, FocusModal, Input, Label, Table, Text } from "@medusajs/ui"
+import { Alert, Badge, Button, Container, Drawer, FocusModal, Input, Label, Switch, Table, Text } from "@medusajs/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
 
@@ -60,25 +60,38 @@ function payload(form: BrandForm) {
 }
 
 function BrandFields({ form, onChange }: { form: BrandForm; onChange: (form: BrandForm) => void }) {
+  const field = (key: "name" | "slug" | "name_my" | "name_en" | "sort_order", label: string) => (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <Label htmlFor={`brand-${key}`}>{label}</Label>
+      <Input
+        id={`brand-${key}`}
+        value={form[key]}
+        type={key === "sort_order" ? "number" : "text"}
+        onChange={(event) => onChange({ ...form, [key]: event.target.value })}
+        required={key === "name" || key === "slug" || key === "sort_order"}
+      />
+      {key === "slug" && <Text size="small" className="text-ui-fg-subtle">Lowercase letters, numbers and hyphens</Text>}
+    </div>
+  )
+
   return (
-    <div className="flex flex-col gap-3">
-      {(["name", "slug", "name_my", "name_en", "sort_order"] as const).map((field) => (
-        <div key={field} className="flex flex-col gap-1">
-          <Label htmlFor={`brand-${field}`}>{({ name: "Brand name", slug: "Slug", name_my: "Myanmar name", name_en: "English name", sort_order: "Sort order" })[field]}</Label>
-          <Input
-            id={`brand-${field}`}
-            value={form[field]}
-            type={field === "sort_order" ? "number" : "text"}
-            onChange={(event) => onChange({ ...form, [field]: event.target.value })}
-            required={field === "name" || field === "slug" || field === "sort_order"}
-          />
+    <div className="flex flex-col gap-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        {field("name", "Brand name")}
+        {field("slug", "Slug")}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {field("name_my", "Myanmar name (optional)")}
+        {field("name_en", "English name (optional)")}
+      </div>
+      <div className="grid gap-4 border-t border-ui-border-base pt-4 sm:grid-cols-2">
+        {field("sort_order", "Display order")}
+        <div className="flex min-h-11 items-center gap-3 sm:pt-5">
+          <Switch id="brand-is-active" checked={form.is_active} onCheckedChange={(checked) => onChange({ ...form, is_active: checked })} />
+          <Label htmlFor="brand-is-active">Show in Finder</Label>
         </div>
-      ))}
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={form.is_active} onChange={(event) => onChange({ ...form, is_active: event.target.checked })} />
-        <Text size="small">Show in Finder</Text>
-      </label>
-      <Text size="small" className="text-ui-fg-subtle">Only active brands appear in the storefront. Brand names do not imply product fitment.</Text>
+      </div>
+      <Text size="small" className="text-ui-fg-subtle">Only active brands appear in the storefront. A brand does not confirm product fitment.</Text>
     </div>
   )
 }
@@ -193,10 +206,10 @@ const MotorcycleBrandsPage = () => {
       {!isLoading && !error && !brands.length && <Text size="small" className="px-6 py-4 text-ui-fg-subtle">No brands match this view.</Text>}
 
       <FocusModal open={createOpen} onOpenChange={setCreateOpen}>
-        <FocusModal.Content>
-          <FocusModal.Header><FocusModal.Title>Add motorcycle brand</FocusModal.Title></FocusModal.Header>
+        <FocusModal.Content style={{ inset: 0, margin: "auto", width: "min(600px, calc(100vw - 24px))", height: "fit-content", maxHeight: "calc(100dvh - 24px)" }}>
+          <FocusModal.Header><FocusModal.Title>Add brand</FocusModal.Title></FocusModal.Header>
           <form onSubmit={(event) => submit(event)} className="flex min-h-0 flex-1 flex-col">
-            <FocusModal.Body className="overflow-y-auto p-6"><BrandFields form={form} onChange={setForm} />{formError && <Alert variant="error" className="mt-4">{formError}</Alert>}</FocusModal.Body>
+            <FocusModal.Body className="overflow-y-auto px-5 py-4"><BrandFields form={form} onChange={setForm} />{formError && <Alert variant="error" className="mt-4">{formError}</Alert>}</FocusModal.Body>
             <FocusModal.Footer><Button size="small" variant="secondary" type="button" onClick={() => setCreateOpen(false)}>Cancel</Button><Button size="small" type="submit" disabled={save.isPending} isLoading={save.isPending}>Create brand</Button></FocusModal.Footer>
           </form>
         </FocusModal.Content>
