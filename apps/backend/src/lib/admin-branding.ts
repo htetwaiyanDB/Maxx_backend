@@ -46,8 +46,9 @@ const RED_TINT = "#fff1f1"
 const RED_TINT_HOVER = "#ffe4e4"
 const RED_ON_DARK = "#ff4d55"
 
-/** The sidebar and tab use the storefront's exact square favicon artwork. */
-const FAVICON_FILE = "favicon-32x32.png"
+/** Keep the existing sidebar mark while using the storefront's rounded tab icon. */
+const SIDEBAR_MARK_FILE = "favicon-32x32.png"
+const TAB_FAVICON_FILE = "favicon-rounded.svg"
 
 /** The storefront header uses this transparent logo on its white background. */
 const LOGO_FILE = "max-x-logo-on-light.png"
@@ -55,7 +56,8 @@ const LOGO_FILE = "max-x-logo-on-light.png"
 /** Load assets only while Vite transforms the admin HTML, not at server startup. */
 function imageDataUri(filename: string): string {
   const image = readFileSync(join(__dirname, "assets", filename))
-  return `data:image/png;base64,${image.toString("base64")}`
+  const mimeType = filename.endsWith(".svg") ? "image/svg+xml" : "image/png"
+  return `data:${mimeType};base64,${image.toString("base64")}`
 }
 
 /**
@@ -405,8 +407,12 @@ const BRAND_NAV_CSS = `
     order: 1;
   }
 
-  nav ul > li:has(a[href$="/product-options"]) {
+  nav ul > li:has(a[href$="/maxx-motorcycle-models"]) {
     order: 2;
+  }
+
+  nav ul > li:has(a[href$="/product-options"]) {
+    order: 3;
   }
 `
 
@@ -476,26 +482,25 @@ export function adminBrandingPlugin(): AdminVitePlugin {
   return {
     name: "maxx:admin-branding",
     transformIndexHtml(html) {
-      const favicon = imageDataUri(FAVICON_FILE)
+      const favicon = imageDataUri(TAB_FAVICON_FILE)
+      const mark = imageDataUri(SIDEBAR_MARK_FILE)
       const logo = imageDataUri(LOGO_FILE)
-      const withFavicon = html.replace(
-        /<link rel="icon"[^>]*>/,
-        `<link rel="icon" type="image/png" href="${favicon}" />`
-      )
+      const withoutOldFavicon = html.replace(/<link\b(?=[^>]*\brel=["'](?:shortcut\s+)?icon["'])[^>]*>/gi, "")
 
       // The dashboard ships without a `<title>` element and only fills
       // `document.title` once it has mounted. Set the brand immediately;
       // the script above preserves it as the dashboard changes routes.
       const head = [
-        `<style>${brandingCss(logo, favicon)}</style>`,
-        ...(withFavicon.includes("<title")
+        `<link rel="icon" type="image/svg+xml" href="${favicon}" />`,
+        `<style>${brandingCss(logo, mark)}</style>`,
+        ...(withoutOldFavicon.includes("<title")
           ? []
           : [`<title>${ADMIN_BRAND_NAME}</title>`]),
         `<script>${BRANDING_SCRIPT}</script>`,
         "</head>",
       ].join("\n  ")
 
-      return withFavicon.replace("</head>", head)
+      return withoutOldFavicon.replace("</head>", head)
     },
   }
 }

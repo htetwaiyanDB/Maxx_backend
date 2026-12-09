@@ -1,7 +1,31 @@
 /// <reference types="jest" />
 
 import { runInNewContext } from "node:vm"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { ADMIN_BRAND_NAME, adminBrandingPlugin } from "../admin-branding"
+
+describe("admin tab favicon", () => {
+  it.each([
+    '<html><head></head><body></body></html>',
+    '<html><head><link rel="icon" type="image/png" href="/old-icon.png" /></head><body></body></html>',
+  ])("inserts the rounded SVG once and retains the sidebar mark", (input) => {
+    const html = adminBrandingPlugin().transformIndexHtml(input)
+    const links = html.match(/<link rel="icon"[^>]*>/g) ?? []
+    const uri = links[0]?.match(/href="([^"]+)"/)?.[1] ?? ""
+
+    expect(links).toHaveLength(1)
+    expect(links[0]).toContain('type="image/svg+xml"')
+    expect(uri).toMatch(/^data:image\/svg\+xml;base64,/)
+    expect(Buffer.from(uri.split(",")[1] ?? "", "base64")).toEqual(
+      readFileSync(join(__dirname, "../assets/favicon-rounded.svg"))
+    )
+    expect(html).not.toContain("/old-icon.png")
+
+    const sidebarMark = readFileSync(join(__dirname, "../assets/favicon-32x32.png")).toString("base64")
+    expect(html).toContain(`--maxx-mark: url("data:image/png;base64,${sidebarMark}")`)
+  })
+})
 
 describe("admin branding title", () => {
   it("keeps the two spaces without triggering a title mutation loop", () => {

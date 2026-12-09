@@ -5,9 +5,6 @@ import {
 } from "../../../../lib/maxx-customer-view"
 import { MAXX_MODULE } from "../../../../modules/maxx"
 
-/** The model table is a shop-maintained list, so one page covers every brand. */
-const MAX_MODELS = 500
-
 function readString(value: unknown): string {
   const raw = Array.isArray(value) ? value[value.length - 1] : value
   return typeof raw === "string" ? raw.trim() : ""
@@ -39,13 +36,19 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     : []
   if (brandId && !brands.length) return res.status(404).json({ code: "MOTORCYCLE_BRAND_NOT_FOUND" })
 
-  const models = await maxx.listMotorcycleModels(
-    {
-      ...(brandId ? { brand_id: brandId } : {}),
-      is_active: activeFilter ?? true,
-    },
-    { take: MAX_MODELS, order: { name: "ASC" } }
-  )
+  const models = []
+  const take = 100
+  for (let skip = 0; ; skip += take) {
+    const page = await maxx.listMotorcycleModels(
+      {
+        ...(brandId ? { brand_id: brandId } : {}),
+        is_active: activeFilter ?? true,
+      },
+      { take, skip, order: { name: "ASC", model_year: "ASC", id: "ASC" } }
+    )
+    models.push(...page)
+    if (page.length < take) break
+  }
 
   // One lookup for the whole page instead of a query per model.
   const brandById = new Map<string, (typeof brands)[number]>()
@@ -59,6 +62,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
 
   const views = models
+    .filter((model) => activeFilter === false || brandById.get(model.brand_id)?.is_active === true)
     .filter((model) => motorcycleModelMatchesSearch(model, brandById.get(model.brand_id), search))
     .map((model) => toMotorcycleModelView(model, brandById.get(model.brand_id)))
 

@@ -11,9 +11,10 @@ Open the admin panel at `https://apimedusa.winterarc.asia/app` and sign in with 
 | **Products** | Items offered for sale. | Find, create, or edit a product, its images, variants, and sales status. |
 | **Products → Collections** | Groups of products for browsing or promotions. | Organize products into collections. |
 | **Products → Categories** | Motorcycle product categories, such as helmets, lighting, and luggage. | Assign products to the right category. |
+| **Products → Brands** | Brands shown in the storefront Finder. | Add, search, edit, archive, or reactivate a brand; set its display order. Requires MaxX admin staff access. |
+| **Products → Models** | Motorcycle models shown after a Finder brand is selected. | Select a brand, add or edit a model, and archive or reactivate it. Requires MaxX admin staff access. |
 | **Products → Options** | Choices on a product, such as size or color. | Review the options used by product variants. |
 | **Inventory** | Stock records and stock locations. | Check available stock and manage inventory. |
-| **Products → Brands** | Brands shown in the storefront Finder. | Add, search, edit, archive, or reactivate a brand; set its display order. Requires MaxX admin staff access. |
 | **Customers → Customer accounts** | Customer list with names and contact details. The main **Customers** link opens this list. | Search for a customer, open their profile, or create a customer. If no email exists, the contact column shows the phone number. |
 | **Promotions** | Discounts and promotional rules. | Create or review discounts and their conditions. |
 | **Promotions → Campaigns** | Groups and limits for related promotions. | Create a campaign and manage its budget or dates. |
@@ -38,5 +39,7 @@ The order list keeps the customer phone under the name so dispatch staff can con
 **Why is a customer email shown as a phone number?** The customer registered with a phone and has no email saved. Staff can still identify and contact the account.
 
 **Why is a brand missing from the Finder?** Open **Products → Brands** and check that it is active. Adding a brand does not create motorcycle models or product fitment records.
+
+**Why is a model missing from the Finder?** Open **Products → Models** and check that both the model and its brand are active. Adding a model does not create product fitment records.
 
 **Why can I not open or change an order?** Your staff account may need order, payment, or delivery access. Ask an administrator to check your permissions.
