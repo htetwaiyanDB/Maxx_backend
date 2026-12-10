@@ -1,7 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import type { HttpTypes } from "@medusajs/framework/types"
 import Medusa from "@medusajs/js-sdk"
-import { Alert, Button, Container, Heading, Input, Label, Select, Switch, Text, Textarea } from "@medusajs/ui"
+import { Alert, Button, Heading, Input, Label, Select, Switch, Text, Textarea } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
 import { Link, useNavigate } from "react-router-dom"
@@ -147,19 +147,21 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
         })
       }
       navigate(`/products/${productId}`)
-    } catch {
-      setError(saveStage === "publish"
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message.slice(0, 180) : ""
+      const summary = saveStage === "publish"
         ? "The product and fitments were saved, but publishing failed. Retry or open the draft."
         : productId
           ? "The draft product was created, but a fitment could not be saved. Try again or open its product page."
-          : "The product could not be created. Check the details and try again.")
+          : "The product could not be created. Check the details and try again."
+      setError(detail ? `${summary} ${detail}` : summary)
     } finally {
       setSaving(false)
     }
   }
 
   return (
-    <Container className={`mx-auto flex flex-col gap-6 p-6 ${inModal ? "max-w-none" : "max-w-5xl"}`}>
+    <div className={`mx-auto flex flex-col gap-6 ${inModal ? "max-w-none px-6 py-5" : "max-w-5xl p-6"}`}>
       {!inModal && <div className="flex items-center justify-between">
         <div>
           <Heading level="h1">Create product</Heading>
@@ -167,17 +169,19 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
         </div>
         <Button asChild size="small" variant="secondary"><Link to="/products">Products</Link></Button>
       </div>}
-      <div className="grid grid-cols-3 border-y border-ui-border-base">
+      <div className="sticky top-0 z-10 grid grid-cols-3 gap-2 border-b border-ui-border-base bg-ui-bg-base pb-4">
         {(["details", "organize", "variants"] as const).map((name, index) =>
           <Button key={name} size="small" variant={step === name ? "secondary" : "transparent"}
-            onClick={() => setStep(name)}>{index + 1}. {name[0].toUpperCase() + name.slice(1)}</Button>)}
+            onClick={() => setStep(name)} className={step === name ? "border-ui-border-interactive" : "text-ui-fg-subtle"}>
+            {index + 1}. {name[0].toUpperCase() + name.slice(1)}
+          </Button>)}
       </div>
       <form onSubmit={(event) => {
         if (step !== "variants") {
           event.preventDefault()
           setStep(step === "details" ? "organize" : "variants")
         } else submit(event)
-      }} className="flex flex-col gap-5">
+      }} className="flex flex-col gap-5 pb-2">
         {step === "details" && <>
         <div className="flex flex-col gap-2">
           <Label htmlFor="maxx-product-title">Product title</Label>
@@ -189,7 +193,7 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
           <Textarea id="maxx-product-description" value={description} disabled={Boolean(createdId)}
             onChange={(event) => setDescription(event.target.value)} />
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2"><Label htmlFor="maxx-subtitle">Subtitle (optional)</Label>
             <Input id="maxx-subtitle" value={subtitle} disabled={Boolean(createdId)} onChange={(event) => setSubtitle(event.target.value)} /></div>
           <div className="flex flex-col gap-2"><Label htmlFor="maxx-handle">URL handle (optional)</Label>
@@ -203,7 +207,7 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
         {step === "organize" && <>
         <div className="flex items-center gap-2"><Switch checked={discountable} disabled={Boolean(createdId)} onCheckedChange={setDiscountable} />
           <Text size="small">Discountable</Text></div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2"><Label>Type (optional)</Label>
             <Select value={typeId || "none"} onValueChange={(value) => setTypeId(value === "none" ? "" : value)}>
               <Select.Trigger disabled={Boolean(createdId)}><Select.Value placeholder="Choose type" /></Select.Trigger>
@@ -217,7 +221,7 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
                 <Select.Item key={item.id} value={item.id}>{item.title ?? item.name ?? item.id}</Select.Item>)}</Select.Content>
             </Select></div>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2"><Label>Category (optional)</Label>
             <Select value={categoryId || "none"} onValueChange={(value) => setCategoryId(value === "none" ? "" : value)}>
               <Select.Trigger disabled={Boolean(createdId)}><Select.Value placeholder="Choose category" /></Select.Trigger>
@@ -232,7 +236,7 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
                 <Select.Item key={item.id} value={item.id}>{item.value ?? item.name ?? item.id}</Select.Item>)}</Select.Content>
             </Select></div>
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2"><Label>Shipping profile (optional)</Label>
             <Select value={shippingProfileId || "none"} onValueChange={(value) => setShippingProfileId(value === "none" ? "" : value)}>
               <Select.Trigger disabled={Boolean(createdId)}><Select.Value placeholder="Choose shipping profile" /></Select.Trigger>
@@ -292,7 +296,7 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
         </>}
         {step === "variants" && <>
           <Text size="small" className="text-ui-fg-subtle">Set one initial variant. Add stock and more options from product details after creation.</Text>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2"><Label htmlFor="maxx-variant-title">Variant title</Label>
               <Input id="maxx-variant-title" value={variantTitle} disabled={Boolean(createdId)} onChange={(event) => setVariantTitle(event.target.value)} /></div>
             <div className="flex flex-col gap-2"><Label htmlFor="maxx-sku">SKU (optional)</Label>
@@ -309,7 +313,7 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
         {createdId && <Button asChild type="button" size="small" variant="secondary">
           <Link to={`/products/${createdId}`}>Open created draft</Link>
         </Button>}
-        <div className="flex justify-between border-t border-ui-border-base pt-4">
+        <div className="sticky bottom-0 z-10 flex justify-between gap-3 border-t border-ui-border-base bg-ui-bg-base py-4">
           <Button type="button" size="small" variant="secondary" disabled={step === "details" || saving}
             onClick={() => setStep(step === "variants" ? "organize" : "details")}>Back</Button>
           {step === "variants"
@@ -318,7 +322,7 @@ const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
             : <Button type="submit" size="small">Continue</Button>}
         </div>
       </form>
-    </Container>
+    </div>
   )
 }
 
