@@ -43,3 +43,7 @@ The order list keeps the customer phone under the name so dispatch staff can con
 **Why is a model missing from the Finder?** Open **Products → Models** and check that both the model and its brand are active. Adding a model does not create product fitment records.
 
 **Why can I not open or change an order?** Your staff account may need order, payment, or delivery access. Ask an administrator to check your permissions.
+# Motorcycle fitment on products
+
+Create a product in the standard Products form, then open its product details page. The **Motorcycle fitment** section lets staff select an active brand and model, add more brand/model combinations, remove assignments, or mark the product as universal. Choose **All models** to assign a product to the whole brand. New brands and models are managed under **Products → Brands** and **Products → Models**; adding one there does not automatically assign any product. Return to the product and add its fitment explicitly. The product must exist first because compatibility records reference its Medusa product ID.
+

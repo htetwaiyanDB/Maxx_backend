@@ -17,7 +17,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   if (!requireStaff(req, res, "ADMIN")) return
-  const body = req.body as Record<string, unknown>
+  const body = (req.body ?? {}) as Record<string, unknown>
   if (typeof body.product_id !== "string" || typeof body.brand_id !== "string") {
     return res.status(400).json({ code: "PRODUCT_AND_BRAND_REQUIRED" })
   }

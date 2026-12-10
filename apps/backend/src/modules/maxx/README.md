@@ -1,5 +1,13 @@
 # MaxX domain module
 
+## Motorcycle product finder
+
+The newer storefront finder is `GET /store/product-finder?brand=Suzuki&model=Suzuki%20125%20-%202010&q=chain&limit=20&offset=0`. It returns `{ exactMatches, relatedProducts, count, relatedCount }`. Brand and model accept a display name or ID and are matched after trimming and case folding. `q` searches product title, handle, and variant SKU. `region_id` is optional for calculated variant prices; send the storefront's active Medusa region ID when showing prices. The endpoint requires a publishable key with a sales channel. Only published products in that channel are shown. `GET /store/product-finder/options` lists brands and their models that have fitments on published products.
+
+Staff can create multiple product/brand/model assignments by calling `POST /admin/maxx/compatibilities` once for each combination with `{ "product_id": "prod_...", "brand_id": "...", "model_id": "..." }`. To mark a product universal, call `POST /admin/maxx/compatibilities/universal` with `{ "product_id": "prod_...", "is_universal": true }`; `false` removes the universal flag. Both Admin routes require an authorized staff session or bearer token. Universal products appear in related results when fewer than four exact products match.
+
+The storefront can call `GET /store/maxx/brands`, then `GET /store/maxx/motorcycle-models?brand_id=<id>`, then `GET /store/maxx/products-by-motorcycle?brand_id=<id>&model_id=<id>` with its publishable API key. The final response contains `products` and `count`. Each product includes `id`, `title`, `handle`, `thumbnail`, `description`, and `is_guaranteed`. Only published products with an explicit compatibility mapping are returned. A mapping with no `model_id` applies to the whole brand; a mapping with a `model_id` applies only to that model. To associate a product, staff call `POST /admin/maxx/compatibilities` with `product_id`, `brand_id`, and optionally `model_id`, after creating the product and brand/model records. Prices and stock should be read from Medusa's store product endpoint for the returned IDs.
+
 This backend module provides the initial persistence and domain primitives for motorcycle compatibility, Burmese/English product attributes, quantity pricing, vouchers, OTP challenges, MaxX checkout snapshots, and audit events.
 
 ## Setup
