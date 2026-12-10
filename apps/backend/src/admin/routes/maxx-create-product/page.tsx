@@ -1,5 +1,4 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
-import { Tag } from "@medusajs/icons"
 import type { HttpTypes } from "@medusajs/framework/types"
 import Medusa from "@medusajs/js-sdk"
 import { Alert, Button, Container, Heading, Input, Label, Select, Switch, Text, Textarea } from "@medusajs/ui"
@@ -15,7 +14,7 @@ type NamedRecord = { id: string; name?: string; title?: string; value?: string }
 
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
 
-const MaxxCreateProductPage = () => {
+const MaxxCreateProductPage = ({ inModal = false }: { inModal?: boolean }) => {
   const navigate = useNavigate()
   const [step, setStep] = useState<"details" | "organize" | "variants">("details")
   const [title, setTitle] = useState("")
@@ -160,14 +159,14 @@ const MaxxCreateProductPage = () => {
   }
 
   return (
-    <Container className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
-      <div className="flex items-center justify-between">
+    <Container className={`mx-auto flex flex-col gap-6 p-6 ${inModal ? "max-w-none" : "max-w-5xl"}`}>
+      {!inModal && <div className="flex items-center justify-between">
         <div>
           <Heading level="h1">Create product</Heading>
           <Text size="small" className="text-ui-fg-subtle">Details, organization, motorcycle fitment, and variants.</Text>
         </div>
         <Button asChild size="small" variant="secondary"><Link to="/products">Products</Link></Button>
-      </div>
+      </div>}
       <div className="grid grid-cols-3 border-y border-ui-border-base">
         {(["details", "organize", "variants"] as const).map((name, index) =>
           <Button key={name} size="small" variant={step === name ? "secondary" : "transparent"}
@@ -323,5 +322,5 @@ const MaxxCreateProductPage = () => {
   )
 }
 
-export const config = defineRouteConfig({ label: "Create with Fitment", icon: Tag, nested: "/products", rank: 0 })
+export const config = defineRouteConfig({})
 export default MaxxCreateProductPage
