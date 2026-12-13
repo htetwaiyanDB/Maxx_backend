@@ -4,8 +4,8 @@ import { authenticate, configureStoreSearch, defineMiddlewares } from "@medusajs
 // the route narrows it to published products in the key's sales channels.
 //
 // Custom routes do not inherit authentication from core, so every route group
-// that reads `auth_context` has to ask for it here. Public MaxX routes
-// (catalog, pricing, compatibility, OTP send/verify) are deliberately left out.
+// that reads `auth_context` has to ask for it here. Catalog accepts guest
+// requests but reads an optional customer identity for customer-group prices.
 export default defineMiddlewares({
   routes: [
     {
@@ -17,6 +17,11 @@ export default defineMiddlewares({
       method: ["POST"],
       matcher: "/store/maxx/checkout",
       middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
+      method: ["GET"],
+      matcher: "/store/maxx/catalog",
+      middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
     },
     // My Orders: the list and the detail both resolve the customer id from the
     // verified session, so they must sit behind `authenticate`. Order tracking is

@@ -1,11 +1,20 @@
 import { ContainerRegistrationKeys, QueryContext } from "@medusajs/framework/utils"
+import { resolveMaxxCatalogPricingContext } from "../../../lib/maxx-catalog-pricing"
 import { MAXX_MODULE } from "../../../modules/maxx"
 
 export const normalize = (value: string) => value.trim().toLocaleLowerCase()
 
-export async function finderData(scope: any, salesChannelIds: string[], regionId?: string) {
+export async function finderData(
+  scope: any,
+  salesChannelIds: string[],
+  regionId?: string,
+  customerId?: string,
+  includePricing = true
+) {
   const maxx = scope.resolve(MAXX_MODULE)
   const query = scope.resolve(ContainerRegistrationKeys.QUERY)
+  const pricingContext = includePricing
+    ? await resolveMaxxCatalogPricingContext(query, regionId, customerId) : null
   const brands: any[] = []
   const models: any[] = []
   for (let skip = 0; ; skip += 200) {
@@ -32,16 +41,17 @@ export async function finderData(scope: any, salesChannelIds: string[], regionId
       entity: "product",
       fields: [
         "id", "title", "subtitle", "handle", "thumbnail", "description", "metadata", "created_at",
-        "*images", "*variants", "variants.calculated_price", "*collection",
+        "*images", "*variants", "*collection",
+        ...(includePricing
+          ? ["variants.calculated_price.calculated_amount", "variants.calculated_price.original_amount"]
+          : []),
         "*categories", "sales_channels.id",
       ],
       filters: { status: "published" },
       pagination: { skip, take: 100, order: { id: "ASC" } },
-      context: {
-        variants: {
-          calculated_price: QueryContext(regionId ? { region_id: regionId } : { currency_code: "mmk" }),
-        },
-      },
+      ...(pricingContext ? { context: { variants: {
+        calculated_price: QueryContext(pricingContext),
+      } } } : {}),
     })
     products.push(...result.data)
     if (result.data.length < 100) break

@@ -1,5 +1,5 @@
 import type { ExecArgs } from "@medusajs/framework/types"
-import { Modules } from "@medusajs/framework/utils"
+import { MedusaError, Modules } from "@medusajs/framework/utils"
 import { writeFileSync } from "node:fs"
 import { basename } from "node:path"
 
@@ -10,7 +10,9 @@ export default async function checkLocalCatalog({ container }: ExecArgs) {
   const apiKeys = container.resolve(Modules.API_KEY)
   const keys = await apiKeys.listApiKeys({ type: "publishable" }, { take: 100 })
   const candidates = keys.filter((key) => key.token && !key.revoked_at)
-  if (!candidates.length) throw new Error("No active local publishable API key was found")
+  if (!candidates.length) {
+    throw new MedusaError(MedusaError.Types.NOT_FOUND, "No active local publishable API key was found")
+  }
 
   const paths = ["/store/maxx/catalog/options", "/store/maxx/catalog?limit=1&offset=0"]
   for (const path of paths) {
@@ -23,7 +25,8 @@ export default async function checkLocalCatalog({ container }: ExecArgs) {
       },
     })
     if (preflight.status !== 204 || preflight.headers.get("access-control-allow-origin") !== origin) {
-      throw new Error(`${path} preflight failed: HTTP ${preflight.status}`)
+      throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE,
+        `${path} preflight failed: HTTP ${preflight.status}`)
     }
   }
 
@@ -49,7 +52,8 @@ export default async function checkLocalCatalog({ container }: ExecArgs) {
     const localEnvPath = process.env.MAXX_LOCAL_STOREFRONT_ENV_PATH
     if (localEnvPath) {
       if (basename(localEnvPath) !== ".env.local") {
-        throw new Error("MAXX_LOCAL_STOREFRONT_ENV_PATH must name a .env.local file")
+        throw new MedusaError(MedusaError.Types.INVALID_DATA,
+          "MAXX_LOCAL_STOREFRONT_ENV_PATH must name a .env.local file")
       }
       writeFileSync(localEnvPath,
         `VITE_MEDUSA_BACKEND_URL=${base}\nVITE_MEDUSA_PUBLISHABLE_KEY=${key.token}\n`,
@@ -59,5 +63,6 @@ export default async function checkLocalCatalog({ container }: ExecArgs) {
     }
     return
   }
-  throw new Error(`No local publishable key passed catalog checks: ${lastError}`)
+  throw new MedusaError(MedusaError.Types.UNEXPECTED_STATE,
+    `No local publishable key passed catalog checks: ${lastError}`)
 }

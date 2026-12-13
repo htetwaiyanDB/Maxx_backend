@@ -181,6 +181,7 @@ export function filterCatalog(input: {
       name_my: typeof metadata?.name_my === "string" ? metadata.name_my : null,
       name_en: typeof metadata?.name_en === "string" ? metadata.name_en : null,
       min_price_mmk: price.min,
+      price_status: price.min === null ? "unavailable" : "priced",
       is_discounted: price.discounted,
       in_stock: hasStock,
       compatibility: motorcycleSelected

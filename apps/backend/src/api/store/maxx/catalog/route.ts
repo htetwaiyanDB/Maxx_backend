@@ -2,6 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { ContainerRegistrationKeys, getVariantAvailability } from "@medusajs/framework/utils"
 import { finderData } from "../../product-finder/data"
 import { MAXX_MODULE } from "../../../../modules/maxx"
+import { getAuthContext } from "../../../../lib/request-auth"
 import { filterCatalog, type CatalogProduct, type CatalogQuery } from "../../../../lib/maxx-catalog-filter"
 
 const SORTS = ["recommended", "newest", "popular", "price_asc", "price_desc"] as const
@@ -95,8 +96,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return res.status(400).json({ code: "SALES_CHANNEL_SELECTION_REQUIRED" })
   }
   const channel = params.sales_channel_id || keyChannels[0]
+  const auth = getAuthContext(req)
+  const customerId = auth?.actor_type === "customer" ? auth.actor_id : undefined
   const { brands, models, compatibilities, products } = await finderData(
-    req.scope, [channel], params.region_id || undefined
+    req.scope, [channel], params.region_id || undefined, customerId
   )
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   let categoryPath: string | undefined

@@ -12,7 +12,9 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!channel && keyChannels.length !== 1) {
     return res.status(400).json({ code: "SALES_CHANNEL_SELECTION_REQUIRED" })
   }
-  const { brands, models, compatibilities, products } = await finderData(req.scope, [channel || keyChannels[0]])
+  const { brands, models, compatibilities, products } = await finderData(
+    req.scope, [channel || keyChannels[0]], undefined, undefined, false
+  )
   const publishedIds = new Set(products.map((product: CatalogProduct) => product.id))
   const fitments = compatibilities.filter((row: { product_id: string }) => publishedIds.has(row.product_id))
   const usedBrandIds = new Set(fitments.map((row: { brand_id: string }) => row.brand_id))
