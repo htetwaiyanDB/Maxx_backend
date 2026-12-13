@@ -3,7 +3,7 @@ import { isMaxxStaffFulfillmentStage } from "../../../../../../lib/maxx-admin-or
 import { findOrder, requireStaff, updateOrderWithAudit } from "../../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "DELIVERY")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   const stage = body.stage

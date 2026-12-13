@@ -31,13 +31,17 @@ export async function finderData(scope: any, salesChannelIds: string[], regionId
     const result = await query.graph({
       entity: "product",
       fields: [
-        "id", "title", "handle", "thumbnail", "description", "metadata",
+        "id", "title", "subtitle", "handle", "thumbnail", "description", "metadata", "created_at",
         "*images", "*variants", "variants.calculated_price", "*collection",
         "*categories", "sales_channels.id",
       ],
       filters: { status: "published" },
       pagination: { skip, take: 100, order: { id: "ASC" } },
-      ...(regionId ? { context: { variants: { calculated_price: QueryContext({ region_id: regionId }) } } } : {}),
+      context: {
+        variants: {
+          calculated_price: QueryContext(regionId ? { region_id: regionId } : { currency_code: "mmk" }),
+        },
+      },
     })
     products.push(...result.data)
     if (result.data.length < 100) break

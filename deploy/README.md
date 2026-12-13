@@ -172,9 +172,9 @@ Admin users are created with:
 cd /srv/maxx/backend/apps/backend && npx medusa user -e admin@winterarc.asia -p 'the-password'
 ```
 
-Medusa logs in with an email, so "username" means the email. Put the resulting
-user id in `MAXX_ADMIN_USER_IDS` in `.env`, otherwise every `/admin/maxx/*` route
-answers `MAXX_STAFF_PERMISSION_DENIED`.
+Medusa logs in with an email, so "username" means the email. Any authenticated
+Medusa admin user, including one created through an invite, can use the MaxX
+admin routes without adding an ID to the server environment.
 
 ## Manual operations
 
@@ -242,10 +242,6 @@ Everything is read from `/srv/maxx/backend/apps/backend/.env`. After changing it
   one value.
 - `STORE_CORS` must list every origin the storefront runs on, otherwise the
   browser blocks the API calls. `ADMIN_CORS` / `AUTH_CORS` cover the dashboard.
-- `MAXX_ADMIN_USER_IDS` is a comma-separated list of admin user IDs. With it
-  empty, every `/admin/maxx/*` route answers `MAXX_STAFF_PERMISSION_DENIED` -
-  even for an admin account. Copy the ID from `Settings -> Users` in the
-  dashboard after creating the admin user.
 - Phone login needs a real SMS provider: `OTP_PROVIDER=mock` is refused when
   `NODE_ENV=production`. Use `OTP_PROVIDER=smspoh-verify` with
   `SMSPOH_API_KEY`, `SMSPOH_API_SECRET`, and `SMSPOH_SENDER_ID`. The old

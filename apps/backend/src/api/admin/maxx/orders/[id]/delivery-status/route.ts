@@ -4,7 +4,7 @@ import { isMaxxStaffDeliveryStatus } from "../../../../../../lib/maxx-admin-orde
 import { findOrder, isPlainObject, requireStaff, updateOrderWithAudit } from "../../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "DELIVERY")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   const status = body.delivery_status

@@ -1,5 +1,5 @@
 import { MedusaContainer } from "@medusajs/framework/types"
-import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, getVariantAvailability, MedusaError, Modules, QueryContext } from "@medusajs/framework/utils"
 import {
   createStep,
   createWorkflow,
@@ -103,7 +103,7 @@ function isUniqueViolation(error: unknown): boolean {
  * checkouts are serialised per cart by the lock, which also keeps this count
  * stable for the common duplicate-submit case.
  */
-async function assertVoucherUsageLimits(
+export async function assertVoucherUsageLimits(
   maxx: { listMaxxOrders: (filters: any, config?: any) => Promise<any[]> },
   voucher: any,
   customerId: string | null,
@@ -207,6 +207,48 @@ const prepareCheckoutStep = createStep(
     const cartItems = (cart.items ?? []) as MaxxCartItemForSnapshot[]
     const applyTierPricing = process.env.MAXX_APPLY_TIER_PRICING === "true"
     const variantIds = [...new Set(cartItems.map((item) => item.variant_id).filter((id): id is string => Boolean(id)))]
+
+    // A saved cart is only a quote. Recheck current prices and channel stock at
+    // submission even when this store does not reserve pending-order inventory.
+    if (variantIds.length) {
+      const { data: currentVariants } = await query.graph({
+        entity: "product_variant",
+        fields: ["id", "manage_inventory", "allow_backorder", "calculated_price.calculated_amount"],
+        filters: { id: variantIds },
+        context: { calculated_price: QueryContext({ currency_code: "mmk" }) },
+      })
+      const byId = new Map((currentVariants as Array<{
+        id: string
+        manage_inventory?: boolean
+        allow_backorder?: boolean
+        calculated_price?: { calculated_amount?: number | null }
+      }>).map((variant) => [variant.id, variant]))
+      const quantities = new Map<string, number>()
+      for (const item of cartItems) {
+        if (!item.variant_id) continue
+        const variant = byId.get(item.variant_id)
+        if (!variant || variant.calculated_price?.calculated_amount == null ||
+          Number(variant.calculated_price.calculated_amount) !== Number(item.unit_price)) {
+          throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "MAXX_CART_PRICE_CHANGED")
+        }
+        quantities.set(item.variant_id, (quantities.get(item.variant_id) ?? 0) + Number(item.quantity))
+      }
+      const trackedIds = variantIds.filter((id) => {
+        const variant = byId.get(id)
+        return variant?.manage_inventory !== false && variant?.allow_backorder !== true
+      })
+      for (let start = 0; start < trackedIds.length; start += 100) {
+        const availability = await getVariantAvailability(query, {
+          variant_ids: trackedIds.slice(start, start + 100),
+          sales_channel_id: cart.sales_channel_id,
+        })
+        for (const id of trackedIds.slice(start, start + 100)) {
+          if ((availability[id]?.availability ?? 0) < (quantities.get(id) ?? 0)) {
+            throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "MAXX_OUT_OF_STOCK")
+          }
+        }
+      }
+    }
     const tiersByVariant = new Map<
       string,
       Array<{ min_qty: number; max_qty: number | null; tier_price_mmk: number | string }>

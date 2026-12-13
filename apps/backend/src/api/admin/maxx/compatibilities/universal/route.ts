@@ -4,7 +4,7 @@ import { updateProductsWorkflow } from "@medusajs/medusa/core-flows"
 import { requireStaff } from "../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const body = (req.body ?? {}) as Record<string, unknown>
   if (typeof body.product_id !== "string" || typeof body.is_universal !== "boolean") {
     return res.status(400).json({ code: "PRODUCT_AND_UNIVERSAL_REQUIRED" })

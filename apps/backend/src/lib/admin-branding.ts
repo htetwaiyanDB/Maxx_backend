@@ -506,13 +506,12 @@ export function adminBrandingPlugin(): AdminVitePlugin {
 }
 
 /**
- * `admin.vite` hook of `medusa-config.ts`: keeps the bundler's own Vite config
- * and appends the branding plugin.
+ * `admin.vite` hook of `medusa-config.ts`: Medusa merges this return value with
+ * its base config, so return only the additional plugin. Returning the base
+ * config again duplicates React's Vite plugin and breaks Admin development.
  */
 export function adminBrandingViteConfig<T extends { plugins?: unknown[] }>(
-  config: T
+  _config: T
 ): T {
-  const plugins = [...(config.plugins ?? []), adminBrandingPlugin()]
-
-  return { ...config, plugins } as T
+  return { plugins: [adminBrandingPlugin()] } as T
 }

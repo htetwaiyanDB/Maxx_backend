@@ -32,7 +32,7 @@ describe("reservation and order paging", () => {
       }
       const container = { resolve: (name: string) => name === "maxx" ? service : { info: jest.fn() } }
 
-      await releaseExpiredReservations({ container })
+      await releaseExpiredReservations(container as any)
 
       expect(service.listMaxxOrders).toHaveBeenCalledTimes(2)
       expect(service.updateMaxxOrders).toHaveBeenCalledWith(expect.objectContaining({ id: "order_500" }))
@@ -59,7 +59,7 @@ describe("reservation and order paging", () => {
     }
     const container = { resolve: (name: string) => name === "maxx" ? service : { info: jest.fn() } }
 
-    await expireStaleOrders({ container })
+    await expireStaleOrders(container as any)
 
     expect(service.listMaxxOrders).toHaveBeenCalledTimes(2)
     expect(service.updateMaxxOrders).toHaveBeenCalledWith(expect.objectContaining({ id: "order_500" }))

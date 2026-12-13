@@ -28,7 +28,7 @@ describe("MaxX reports", () => {
 
     await getOrdersReport(req as never, res as never)
 
-    expect(requireStaff).toHaveBeenCalledWith(req, res, "ADMIN")
+    expect(requireStaff).toHaveBeenCalledWith(req, res)
     expect(listMaxxOrders).toHaveBeenCalledTimes(2)
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
       orders_loaded: 501,

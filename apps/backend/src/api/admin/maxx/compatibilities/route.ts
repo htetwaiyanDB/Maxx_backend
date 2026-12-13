@@ -5,7 +5,7 @@ import { requireStaff } from "../helpers"
 import { createMaxxCatalogRecordWorkflow } from "../../../../workflows/maxx/create-catalog-record"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const filters: Record<string, string> = {}
   for (const key of ["product_id", "variant_id", "brand_id", "model_id"] as const) {
     if (typeof req.query[key] === "string") filters[key] = req.query[key] as string
@@ -16,7 +16,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 }
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const body = (req.body ?? {}) as Record<string, unknown>
   if (typeof body.product_id !== "string" || typeof body.brand_id !== "string") {
     return res.status(400).json({ code: "PRODUCT_AND_BRAND_REQUIRED" })

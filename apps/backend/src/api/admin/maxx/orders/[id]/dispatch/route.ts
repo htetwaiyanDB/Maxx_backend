@@ -3,7 +3,7 @@ import { Modules } from "@medusajs/framework/utils"
 import { findOrder, isPlainObject, requireStaff, updateOrderWithAudit } from "../../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "DELIVERY")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   if (!isPlainObject(body.dispatch_details)) return res.status(400).json({ code: "DISPATCH_DETAILS_REQUIRED" })

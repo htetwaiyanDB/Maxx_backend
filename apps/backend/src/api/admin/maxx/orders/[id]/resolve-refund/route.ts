@@ -5,7 +5,7 @@ import { requireStaff } from "../../../helpers"
 import { runMaxxOrderMutation } from "../../../../../../workflows/maxx/order-mutation"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "PAYMENT")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   if (!isMaxxStaffRefundDecision(body.decision)) {

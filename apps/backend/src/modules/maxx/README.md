@@ -137,11 +137,11 @@ npm run otp:watch    # wait and print each new code as it is sent
 
 Both work from `apps/backend` too, never boot Medusa or touch the database, and accept `--raw` (print the stored line unchanged) and `--file <path>`. The file lives at `apps/backend/.otp/last-code.txt`; set `OTP_ECHO_FILE` to write it elsewhere. If the backend output is redirected to a log file, grep it for `MOCK OTP` or `OTP]`.
 
-To tag dashboard products with bike fitment, create the product first in **Products → Create**. The core Product Module persists it; no custom migration is needed for product rows. Then use Swagger with an Admin bearer token to add a motorcycle brand (`POST /admin/maxx/motorcycle-brands`), model (`POST /admin/maxx/motorcycle-models`), and compatibility mapping (`POST /admin/maxx/compatibilities`) with the new Medusa `product_id`. These custom routes use the existing MaxX tables from the migrations above. Apply pending migrations before calling them. The signed-in Admin user's ID must also be included in `MAXX_ADMIN_USER_IDS` in the backend environment.
+To tag dashboard products with bike fitment, create the product first in **Products → Create**. The core Product Module persists it; no custom migration is needed for product rows. Then use Swagger with an Admin bearer token to add a motorcycle brand (`POST /admin/maxx/motorcycle-brands`), model (`POST /admin/maxx/motorcycle-models`), and compatibility mapping (`POST /admin/maxx/compatibilities`) with the new Medusa `product_id`. These custom routes use the existing MaxX tables from the migrations above. Apply pending migrations before calling them.
 
 ## Phase 2 operations
 
-The operational routes are documented in the same Swagger page. Store order routes require a logged-in customer bearer token. Admin routes require an Admin user bearer token **and** the user's ID in the matching server-side allowlist (`MAXX_ORDER_STAFF_IDS`, `MAXX_PAYMENT_STAFF_IDS`, `MAXX_DELIVERY_STAFF_IDS`, or `MAXX_ADMIN_USER_IDS`). Enter the raw token in Swagger's **Authorize** dialog; Swagger adds the `Bearer` prefix. These allowlists fail closed when empty.
+The operational routes are documented in the same Swagger page. Store order routes require a logged-in customer bearer token. Admin routes require a Medusa Admin user bearer token. Enter the raw token in Swagger's **Authorize** dialog; Swagger adds the `Bearer` prefix.
 
 Implemented routes include:
 

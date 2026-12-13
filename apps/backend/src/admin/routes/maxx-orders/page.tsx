@@ -32,9 +32,8 @@ import {
  * MaxX checkout writes to the module's own `maxx_order` table instead of running
  * Medusa's `createOrderWorkflow`, so these rows never appear on the built-in
  * Orders page. The main Orders sidebar link redirects here through the
- * `order.list` widget. This page reads `GET /admin/maxx/orders`, which needs the signed-in
- * admin user id listed in `MAXX_ADMIN_USER_IDS` (or `MAXX_ORDER_STAFF_IDS`) in the
- * backend `.env`; without it the API answers 403 and the page says so.
+ * `order.list` widget. This page reads `GET /admin/maxx/orders` as the signed-in
+ * Medusa admin user. New invited admins can use it without an ID allowlist.
  *
  * Clicking a row opens `routes/maxx-orders/[id]/page.tsx`, where the payment and
  * fulfilment actions live.
@@ -301,7 +300,7 @@ const MaxxOrdersPage = () => {
   })
 
   const errorCode = error instanceof Error ? error.message : null
-  const needsAllowlist = errorCode === "MAXX_STAFF_PERMISSION_DENIED" || errorCode === "STAFF_AUTH_REQUIRED"
+  const needsSignIn = errorCode === "STAFF_AUTH_REQUIRED"
 
   return (
     <Container className="divide-y p-0">
@@ -331,11 +330,10 @@ const MaxxOrdersPage = () => {
             </Text>
           </div>
         </DataTable.Toolbar>
-        {needsAllowlist ? (
+        {needsSignIn ? (
           <div className="px-6 py-4">
             <Alert variant="warning">
-              Your admin user still needs read access: add your user id to MAXX_ADMIN_USER_IDS (or
-              MAXX_ORDER_STAFF_IDS) in the backend .env, then restart the server.
+              Your admin session expired. Sign in again to view MaxX orders.
             </Alert>
           </div>
         ) : errorCode ? (

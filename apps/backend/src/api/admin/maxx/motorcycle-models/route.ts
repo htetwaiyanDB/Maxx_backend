@@ -5,7 +5,7 @@ import { createMaxxCatalogRecordWorkflow } from "../../../../workflows/maxx/crea
 import { parseModelChanges } from "./validation"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const service = req.scope.resolve(MAXX_MODULE)
   const brandId = typeof req.query.brand_id === "string" ? req.query.brand_id : undefined
   const models = []
@@ -22,7 +22,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 }
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const changes = parseModelChanges(req.body)
   if (!changes?.brand_id || !changes.name) return res.status(400).json({ code: "INVALID_MOTORCYCLE_MODEL" })
   const service = req.scope.resolve(MAXX_MODULE)

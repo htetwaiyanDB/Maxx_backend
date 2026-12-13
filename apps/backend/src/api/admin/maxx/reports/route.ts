@@ -3,7 +3,7 @@ import { MAXX_MODULE } from "../../../../modules/maxx"
 import { requireStaff } from "../helpers"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const since = typeof req.query.from === "string" ? new Date(req.query.from) : undefined
   const until = typeof req.query.to === "string" ? new Date(req.query.to) : undefined
   if ((since && Number.isNaN(since.getTime())) || (until && Number.isNaN(until.getTime())) || (since && until && since > until)) {

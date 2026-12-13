@@ -2,7 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { findOrder, requireStaff } from "../../../helpers"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "DELIVERY")) return
+  if (!requireStaff(req, res)) return
   const { order } = await findOrder(req, req.params.id)
   if (!order) return res.status(404).json({ code: "ORDER_NOT_FOUND" })
   res.json({

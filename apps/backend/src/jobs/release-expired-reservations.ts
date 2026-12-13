@@ -1,8 +1,9 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import type { MedusaContainer } from "@medusajs/framework/types"
 import { releaseOrderStockReservations } from "../lib/inventory-reservations"
 import { MAXX_MODULE } from "../modules/maxx"
 
-export default async function releaseExpiredReservations({ container }: { container: any }) {
+export default async function releaseExpiredReservations(container: MedusaContainer) {
   if (process.env.STOCK_RESERVATION_ENABLED !== "true") return
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const service = container.resolve(MAXX_MODULE)

@@ -1,9 +1,10 @@
 import { ContainerRegistrationKeys } from "@medusajs/framework/utils"
+import type { MedusaContainer } from "@medusajs/framework/types"
 import { releaseOrderStockReservations } from "../lib/inventory-reservations"
 import { readMaxxRuntimeConfig } from "../lib/maxx-config"
 import { MAXX_MODULE } from "../modules/maxx"
 
-export default async function expireStaleOrders({ container }: { container: any }) {
+export default async function expireStaleOrders(container: MedusaContainer) {
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const service = container.resolve(MAXX_MODULE)
   const now = Date.now()

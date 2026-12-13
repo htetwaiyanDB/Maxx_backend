@@ -16,7 +16,7 @@ function csv(value: unknown) {
  * unfiltered file.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ORDER")) return
+  if (!requireStaff(req, res)) return
 
   const parsed = parseAdminOrderListQuery(req.query as Record<string, unknown>, adminOrderExportOptions())
   if (!parsed.ok) return res.status(400).json({ code: parsed.code })

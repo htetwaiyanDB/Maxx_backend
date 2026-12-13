@@ -35,7 +35,7 @@ function changesFromBody(body: unknown): MotorcycleBrandChanges | null {
 }
 
 export async function PATCH(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const id = req.params.id
   const service = req.scope.resolve(MAXX_MODULE)
   const [current] = await service.listMotorcycleBrands({ id }, { take: 1 })
@@ -51,7 +51,7 @@ export async function PATCH(req: MedusaRequest, res: MedusaResponse) {
 }
 
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const id = req.params.id
   const service = req.scope.resolve(MAXX_MODULE)
   const [current] = await service.listMotorcycleBrands({ id }, { take: 1 })

@@ -238,7 +238,6 @@ export const ACTION_BLOCKED_HINTS: Record<string, string> = {
 const ERROR_MESSAGES: Record<string, string> = {
   ORDER_NOT_FOUND: "This order no longer exists.",
   STAFF_AUTH_REQUIRED: "Sign in again: the dashboard session expired.",
-  MAXX_STAFF_PERMISSION_DENIED: "Your admin user needs staff access to this order.",
   ORDER_ID_REQUIRED: "The order id is missing from the address.",
   INVALID_PAYMENT_DECISION: "Pick one of the payment decisions.",
   INVALID_PAYMENT_VERIFICATION: "Enter the received amount and the payment method.",

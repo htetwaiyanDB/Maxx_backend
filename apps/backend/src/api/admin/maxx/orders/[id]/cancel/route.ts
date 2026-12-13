@@ -4,7 +4,7 @@ import { isMaxxStaffCancelReason } from "../../../../../../lib/maxx-admin-order-
 import { findOrder, requireStaff, updateOrderWithAudit } from "../../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "ORDER")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   if (!isMaxxStaffCancelReason(body.cancel_reason)) return res.status(400).json({ code: "INVALID_CANCEL_REASON" })

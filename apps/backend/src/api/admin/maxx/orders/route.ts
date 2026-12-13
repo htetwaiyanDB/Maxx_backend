@@ -12,7 +12,7 @@ import { requireStaff } from "../helpers"
  * same ones `reports/orders-csv` uses, so the table and the export cannot drift.
  */
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ORDER")) return
+  if (!requireStaff(req, res)) return
 
   const parsed = parseAdminOrderListQuery(req.query as Record<string, unknown>)
   if (!parsed.ok) return res.status(400).json({ code: parsed.code })

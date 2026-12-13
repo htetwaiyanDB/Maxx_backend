@@ -3,9 +3,7 @@ import { getAuthContext } from "../../../lib/request-auth"
 import { MAXX_MODULE } from "../../../modules/maxx"
 import { runMaxxOrderMutation } from "../../../workflows/maxx/order-mutation"
 
-export type StaffGroup = "ORDER" | "PAYMENT" | "DELIVERY" | "ADMIN"
-
-export function requireStaff(req: MedusaRequest, res: MedusaResponse, group: StaffGroup): string | null {
+export function requireStaff(req: MedusaRequest, res: MedusaResponse): string | null {
   const context = getAuthContext(req)
   const staffId = context?.actor_id
   if (!staffId || context?.actor_type !== "user") {
@@ -13,12 +11,6 @@ export function requireStaff(req: MedusaRequest, res: MedusaResponse, group: Sta
     return null
   }
 
-  const admins = (process.env.MAXX_ADMIN_USER_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean)
-  const staff = (process.env[`MAXX_${group}_STAFF_IDS`] ?? "").split(",").map((id) => id.trim()).filter(Boolean)
-  if (!admins.includes(staffId) && !staff.includes(staffId)) {
-    res.status(403).json({ code: "MAXX_STAFF_PERMISSION_DENIED" })
-    return null
-  }
   return staffId
 }
 

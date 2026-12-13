@@ -2,7 +2,7 @@ import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
 import { findOrder, isPlainObject, requireStaff, updateOrderWithAudit } from "../../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "PAYMENT")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   if (!Array.isArray(body.media) || body.media.length < 1 || body.media.some((item) => typeof item !== "string")) {

@@ -24,7 +24,7 @@ describe("MaxX order CSV export", () => {
 
     await GET(req as never, res as never)
 
-    expect(requireStaff).toHaveBeenCalledWith(req, res, "ORDER")
+    expect(requireStaff).toHaveBeenCalledWith(req, res)
     expect(listMaxxOrders).toHaveBeenCalledTimes(2)
     expect(listMaxxOrders.mock.calls.map(([, options]) => [options.take, options.skip])).toEqual([
       [500, 0],

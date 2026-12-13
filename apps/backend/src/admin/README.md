@@ -24,7 +24,7 @@ MaxX checkout writes to the `maxx_order` table instead of running `createOrderWo
 
 The redirect relies on the `order.list` widget being visible in the dashboard layout. If an admin hides that widget in layout settings, `/app/orders` shows Medusa's built-in list again. The MaxX order data and API are unchanged.
 
-The pages call the staff API, so the signed-in Admin user's id must be in `MAXX_ADMIN_USER_IDS` (or `MAXX_ORDER_STAFF_IDS` for read-only order staff) in `apps/backend/.env`; otherwise the endpoints answer `403 MAXX_STAFF_PERMISSION_DENIED` and the page shows an allowlist warning. Payment, delivery and cancellation actions additionally accept the matching group lists (`MAXX_PAYMENT_STAFF_IDS`, `MAXX_DELIVERY_STAFF_IDS`).
+The pages use Medusa admin authentication. Any signed-in Admin user can use the MaxX admin endpoints, including users created through invites. No user ID environment allowlist is required.
 
 `verify-payment` needs one of the payment method ids from `MAXX_PAYMENT_INSTRUCTIONS`; when that variable is empty the detail page says so and the form falls back to typing the id by hand.
 

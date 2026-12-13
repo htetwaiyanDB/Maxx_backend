@@ -27,6 +27,15 @@ describe("assertIdempotencyKey", () => {
 })
 
 describe("normalizeCheckoutProfile", () => {
+  it("keeps help-me-choose distinct from direct delivery", () => {
+    expect(normalizeCheckoutProfile({
+      customer_name: "Aung Aung",
+      region: "Yangon",
+      township: "Hlaing",
+      delivery_preference: "consult",
+    }).delivery_preference).toBe("consult")
+  })
+
   it("trims the delivery profile the staff confirmation reads", () => {
     expect(
       normalizeCheckoutProfile({

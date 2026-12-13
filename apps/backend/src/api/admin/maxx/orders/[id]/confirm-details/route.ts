@@ -3,7 +3,7 @@ import { Modules } from "@medusajs/framework/utils"
 import { findOrder, isPlainObject, requireStaff, updateOrderWithAudit } from "../../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "ORDER")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   if (body.customer_agreed !== true || typeof body.agreement_note !== "string" || !body.agreement_note.trim()) {

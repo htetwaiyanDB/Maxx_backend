@@ -4,7 +4,7 @@ import { requireStaff } from "../helpers"
 import { createMaxxCatalogRecordWorkflow } from "../../../../workflows/maxx/create-catalog-record"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const service = req.scope.resolve(MAXX_MODULE)
   const brands = []
   const take = 100
@@ -17,7 +17,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 }
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const body = (req.body ?? {}) as Record<string, unknown>
   if (typeof body.name !== "string" || !body.name.trim() || typeof body.slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.slug)) {
     return res.status(400).json({ code: "INVALID_MOTORCYCLE_BRAND" })

@@ -3,7 +3,15 @@
 import { runInNewContext } from "node:vm"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { ADMIN_BRAND_NAME, adminBrandingPlugin } from "../admin-branding"
+import { ADMIN_BRAND_NAME, adminBrandingPlugin, adminBrandingViteConfig } from "../admin-branding"
+
+it("adds branding without returning Medusa's base Vite plugins twice", () => {
+  const basePlugin = { name: "vite:react-babel" }
+  const result = adminBrandingViteConfig({ plugins: [basePlugin] })
+
+  expect(result.plugins).toHaveLength(1)
+  expect(result.plugins?.[0]).toHaveProperty("name", "maxx:admin-branding")
+})
 
 describe("admin tab favicon", () => {
   it.each([

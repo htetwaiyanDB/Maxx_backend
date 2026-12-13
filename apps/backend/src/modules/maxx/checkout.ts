@@ -7,8 +7,8 @@ import { MedusaError } from "@medusajs/framework/utils"
  */
 export const MAXX_CURRENCY_CODE = "mmk"
 
-/** The two delivery modes the staff confirmation and dispatch routes validate. */
-export const MAXX_DELIVERY_PREFERENCES = ["direct_delivery", "bus_gate"] as const
+/** Delivery preferences retained until staff confirms the final method. */
+export const MAXX_DELIVERY_PREFERENCES = ["direct_delivery", "bus_gate", "consult"] as const
 export type MaxxDeliveryPreference = (typeof MAXX_DELIVERY_PREFERENCES)[number]
 
 export const MAXX_NOTE_MAX_LENGTH = 1000

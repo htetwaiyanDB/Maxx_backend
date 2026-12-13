@@ -4,7 +4,7 @@ import { requireStaff } from "../../helpers"
 import { deleteMaxxCompatibilityWorkflow } from "../../../../../workflows/maxx/delete-compatibility"
 
 export async function DELETE(req: MedusaRequest, res: MedusaResponse) {
-  if (!requireStaff(req, res, "ADMIN")) return
+  if (!requireStaff(req, res)) return
   const id = req.params.id
   const service = req.scope.resolve(MAXX_MODULE)
   const [compatibility] = await service.listProductCompatibilities({ id }, { take: 1 })

@@ -4,7 +4,7 @@ import { isMaxxStaffPaymentDecision } from "../../../../../../lib/maxx-admin-ord
 import { findOrder, requireStaff, updateOrderWithAudit } from "../../../helpers"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "PAYMENT")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   if (!isMaxxStaffPaymentDecision(body.decision)) return res.status(400).json({ code: "INVALID_PAYMENT_DECISION" })

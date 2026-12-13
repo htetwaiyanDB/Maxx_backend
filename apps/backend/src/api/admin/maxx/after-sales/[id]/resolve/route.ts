@@ -4,7 +4,7 @@ import { requireStaff } from "../../../helpers"
 import { resolveMaxxAfterSalesCaseWorkflow } from "../../../../../../workflows/maxx/after-sales"
 
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
-  const staffId = requireStaff(req, res, "ORDER")
+  const staffId = requireStaff(req, res)
   if (!staffId) return
   const body = req.body as Record<string, unknown>
   if (body.decision !== "approve" && body.decision !== "reject") return res.status(400).json({ code: "INVALID_CASE_DECISION" })
