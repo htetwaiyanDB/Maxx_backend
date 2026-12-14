@@ -36,6 +36,7 @@ export function adminPermissionForRequest(path: string, method: string): string 
   if (segments[1] === "invites" && segments[2] === "accept" && method === "POST") return null
   if (segments[1] === "users" && segments[2] === "me") return null
   if (segments[1] === "rbac" && segments[2] === "me" && method === "GET") return null
+  if (segments[1] === "rbac" && segments[2] === "users" && method === "GET") return "users:read"
   if (segments[1] === "rbac") return "rbac:manage"
   if (segments[1] === "invites") return "rbac:manage"
   if (segments[1] === "maxx") {

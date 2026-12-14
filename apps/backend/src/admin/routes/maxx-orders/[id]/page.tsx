@@ -50,6 +50,7 @@ import {
   labelFor,
 } from "../../../lib/maxx-order-labels"
 import type { MaxxOrderDetail, MaxxStaffAction } from "../../../lib/maxx-order-types"
+import { useCustomRbacAccess } from "../../../lib/use-custom-rbac-access"
 import { MaxxOrderActionModal } from "./action-form"
 
 /**
@@ -170,6 +171,7 @@ function OrderActionMenu({
 
 
 const MaxxOrderDetailPage = () => {
+  const canWrite = useCustomRbacAccess("orders:write")
   const { id = "" } = useParams<{ id: string }>()
   const [activeAction, setActiveAction] = useState<MaxxStaffAction | null>(null)
 
@@ -246,7 +248,7 @@ const MaxxOrderDetailPage = () => {
                 <ArrowPath className={isFetching ? "animate-spin" : undefined} />
               </IconButton>
             </Tooltip>
-            <OrderActionMenu order={order} onPick={setActiveAction} />
+            {canWrite && <OrderActionMenu order={order} onPick={setActiveAction} />}
           </div>
         </div>
       </Container>
@@ -256,7 +258,7 @@ const MaxxOrderDetailPage = () => {
           <OrderSummarySection
             order={order}
             footer={
-              nextAction ? (
+              canWrite && nextAction ? (
                 <Button size="small" variant="primary" onClick={() => setActiveAction(nextAction)}>
                   {ACTION_LABELS[nextAction]}
                 </Button>
@@ -279,7 +281,7 @@ const MaxxOrderDetailPage = () => {
         </div>
       </div>
 
-      <MaxxOrderActionModal
+      {canWrite && <MaxxOrderActionModal
         action={activeAction}
         order={order}
         options={options}
@@ -290,9 +292,11 @@ const MaxxOrderDetailPage = () => {
           setActiveAction(null)
           void refetch()
         }}
-      />
+      />}
     </div>
   )
 }
+
+export const handle = { permissions: "orders:read" }
 
 export default MaxxOrderDetailPage

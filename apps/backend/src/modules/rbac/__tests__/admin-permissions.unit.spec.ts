@@ -1,4 +1,6 @@
 import { adminFeaturePermissions, adminPermissionForRequest, coreAdminResources, maxxAdminResources } from "../admin-permissions"
+import { dashboardPermissionsForAccess } from "../dashboard-permissions"
+import { canOpenSettings, permissionForPage } from "../../../admin/lib/rbac-page-permissions"
 
 describe("Admin feature permissions", () => {
   it("covers each configured core and MaxX resource for reads and writes", () => {
@@ -16,6 +18,9 @@ describe("Admin feature permissions", () => {
     expect(adminPermissionForRequest("/admin/maxx/motorcycle-models/123", "DELETE")).toBe("motorcycle-models:write")
     expect(adminPermissionForRequest("/admin/regions", "GET")).toBe("regions:read")
     expect(adminPermissionForRequest("/admin/rbac/roles", "GET")).toBe("rbac:manage")
+    expect(adminPermissionForRequest("/admin/rbac/users", "GET")).toBe("users:read")
+    expect(adminPermissionForRequest("/admin/rbac/users/user_123/roles", "GET")).toBe("users:read")
+    expect(adminPermissionForRequest("/admin/rbac/users/user_123/roles", "POST")).toBe("rbac:manage")
     expect(adminPermissionForRequest("/admin/invites", "POST")).toBe("rbac:manage")
     expect(adminPermissionForRequest("/admin/new-plugin-feature", "GET")).toBe("rbac:manage")
   })
@@ -25,6 +30,63 @@ describe("Admin feature permissions", () => {
     expect(adminPermissionForRequest("/admin/feature-flags", "GET")).toBeNull()
     expect(adminPermissionForRequest("/admin/users/me", "GET")).toBeNull()
     expect(adminPermissionForRequest("/admin/users/me", "POST")).toBeNull()
+    expect(adminPermissionForRequest("/admin/rbac/me", "GET")).toBeNull()
+    expect(adminPermissionForRequest("/admin/modules", "GET")).toBeNull()
     expect(adminPermissionForRequest("/store/products", "GET")).toBeNull()
+  })
+
+  it("maps each default role to the dashboard's read and action permissions", () => {
+    const presets = {
+      admin: ["orders:read", "orders:write", "products:read", "products:write", "reports:read"],
+      manager: ["orders:read", "orders:write", "products:read", "products:write"],
+      staff: ["orders:read", "products:read"],
+    }
+    for (const [role, codes] of Object.entries(presets)) {
+      const native = new Set(dashboardPermissionsForAccess(codes, false))
+      expect(native.has("order:read")).toBe(true)
+      expect(native.has("product:read")).toBe(true)
+      expect(native.has("inventory_item:read")).toBe(false)
+      expect(native.has("customer:read")).toBe(false)
+      expect(native.has("order:create")).toBe(role !== "staff")
+      expect(native.has("product:update")).toBe(role !== "staff")
+      expect(native.has("order:delete")).toBe(role !== "staff")
+      expect(native.has("reports:read")).toBe(role === "admin")
+      const custom = new Set(codes)
+      expect(permissionForPage("/orders")).toBe("orders:read")
+      expect(permissionForPage("/products")).toBe("products:read")
+      expect(permissionForPage("/inventory")).toBe("inventory-items:read")
+      expect(canOpenSettings(custom)).toBe(false)
+    }
+  })
+
+  it("combines custom roles without granting unrelated pages or write actions", () => {
+    const codes = ["inventory-items:read", "customers:read", "users:read"]
+    const native = new Set(dashboardPermissionsForAccess(codes, false))
+    expect(native.has("inventory_item:read")).toBe(true)
+    expect(native.has("customer:read")).toBe(true)
+    expect(native.has("user:read")).toBe(true)
+    expect(native.has("inventory_item:create")).toBe(false)
+    expect(native.has("order:read")).toBe(false)
+    expect(permissionForPage("/settings/users")).toBe("users:read")
+    expect(permissionForPage("/settings/rbac")).toBe("rbac:manage")
+  })
+
+  it("gives the custom super admin access to every mapped dashboard feature", () => {
+    const native = new Set(dashboardPermissionsForAccess([], true))
+    expect(native.has("order:read")).toBe(true)
+    expect(native.has("order:create")).toBe(true)
+    expect(native.has("product:delete")).toBe(true)
+    expect(native.has("inventory_item:read")).toBe(true)
+    expect(native.has("rbac:manage")).toBe(true)
+  })
+
+  it("does not turn read access into write access across any feature", () => {
+    for (const resource of new Set([...coreAdminResources, ...maxxAdminResources])) {
+      const native = new Set(dashboardPermissionsForAccess([`${resource}:read`], false))
+      expect(native.has(`${resource}:read`)).toBe(true)
+      expect(native.has(`${resource}:write`)).toBe(false)
+      const mapped = [...native].filter((code) => !code.startsWith(`${resource}:`))
+      expect(mapped.every((code) => code.endsWith(":read"))).toBe(true)
+    }
   })
 })

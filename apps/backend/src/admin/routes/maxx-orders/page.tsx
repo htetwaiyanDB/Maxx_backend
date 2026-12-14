@@ -25,6 +25,7 @@ import {
   labelFor,
   toOptions,
 } from "../../lib/maxx-order-labels"
+import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
 
 /**
  * MaxX Orders: the staff list for orders placed on the MaxX storefront.
@@ -261,6 +262,7 @@ const filters: DataTableFilter[] = [
 
 const MaxxOrdersPage = () => {
   const navigate = useNavigate()
+  const canExport = useCustomRbacAccess("reports:read")
   const [search, setSearch] = useState("")
   const [filtering, setFiltering] = useState<DataTableFilteringState>({})
   const [pagination, setPagination] = useState<DataTablePaginationState>({
@@ -315,9 +317,9 @@ const MaxxOrdersPage = () => {
               <Button size="small" variant="secondary" isLoading={isFetching} onClick={() => void refetch()}>
                 Refresh
               </Button>
-              <Button size="small" variant="secondary" asChild>
+              {canExport && <Button size="small" variant="secondary" asChild>
                 <a href={`/admin/maxx/reports/orders-csv?${queryString}`}>Export CSV</a>
-              </Button>
+              </Button>}
             </div>
           </div>
           <div className="flex items-center justify-between gap-3 border-t border-ui-border-base pt-3">
@@ -358,6 +360,7 @@ export const config = defineRouteConfig({
   label: "MaxX Orders",
   icon: ShoppingBag,
   nested: "/orders",
+  permissions: "orders:read",
 })
 
 export default MaxxOrdersPage

@@ -4,6 +4,7 @@ import Medusa from "@medusajs/js-sdk"
 import { Alert, Badge, Button, Container, Drawer, FocusModal, Input, Label, Select, Switch, Table, Text } from "@medusajs/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
+import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
 
 type Brand = { id: string; name: string; is_active: boolean }
 type Model = {
@@ -111,6 +112,7 @@ function ModelFields({ form, onChange, brands }: { form: ModelForm; onChange: (f
 
 const MotorcycleModelsPage = () => {
   const queryClient = useQueryClient()
+  const canWrite = useCustomRbacAccess("motorcycle-models:write")
   const [search, setSearch] = useState("")
   const [brandFilter, setBrandFilter] = useState("all")
   const [showInactive, setShowInactive] = useState(true)
@@ -193,7 +195,7 @@ const MotorcycleModelsPage = () => {
           <Text size="large" weight="plus">Models</Text>
           <Text size="small" className="text-ui-fg-subtle">Manage motorcycle models shown in the storefront Finder.</Text>
         </div>
-        <Button size="small" disabled={!brands.length} onClick={startCreate}>Add model</Button>
+        {canWrite && <Button size="small" disabled={!brands.length} onClick={startCreate}>Add model</Button>}
       </div>
       {!brandQuery.isLoading && !brands.length && !brandQuery.error && <Alert variant="info" className="mx-6 mb-4">Add a brand before creating a model.</Alert>}
       {(brandQuery.error || modelQuery.error) && <Alert variant="error" className="mx-6 mb-4">Could not load models. This page requires a MaxX admin staff account.</Alert>}
@@ -214,7 +216,7 @@ const MotorcycleModelsPage = () => {
       </div>
       {modelQuery.isLoading ? <Text size="small" className="block px-6 py-4">Loading models...</Text> : (
         <Table>
-          <Table.Header><Table.Row><Table.HeaderCell>Model</Table.HeaderCell><Table.HeaderCell>Brand</Table.HeaderCell><Table.HeaderCell>Year / trim</Table.HeaderCell><Table.HeaderCell>Finder</Table.HeaderCell><Table.HeaderCell>Action</Table.HeaderCell></Table.Row></Table.Header>
+          <Table.Header><Table.Row><Table.HeaderCell>Model</Table.HeaderCell><Table.HeaderCell>Brand</Table.HeaderCell><Table.HeaderCell>Year / trim</Table.HeaderCell><Table.HeaderCell>Finder</Table.HeaderCell>{canWrite && <Table.HeaderCell>Action</Table.HeaderCell>}</Table.Row></Table.Header>
           <Table.Body>
             {models.map((model) => {
               const brand = brandById.get(model.brand_id)
@@ -224,7 +226,7 @@ const MotorcycleModelsPage = () => {
                 <Table.Cell><Text size="small">{brand?.name ?? "Unknown brand"}</Text></Table.Cell>
                 <Table.Cell><Text size="small">{[model.model_year, model.trim, model.variant].filter(Boolean).join(" · ") || "—"}</Text></Table.Cell>
                 <Table.Cell><Badge color={visible ? "green" : "grey"}>{visible ? "Active" : !model.is_active ? "Inactive" : "Brand inactive"}</Badge></Table.Cell>
-                <Table.Cell><Button size="small" variant="secondary" onClick={() => startEdit(model)}>Edit</Button></Table.Cell>
+                {canWrite && <Table.Cell><Button size="small" variant="secondary" onClick={() => startEdit(model)}>Edit</Button></Table.Cell>}
               </Table.Row>
             })}
           </Table.Body>
@@ -260,5 +262,5 @@ const MotorcycleModelsPage = () => {
   )
 }
 
-export const config = defineRouteConfig({ label: "Models", icon: Tag, nested: "/products", rank: 2 })
+export const config = defineRouteConfig({ label: "Models", icon: Tag, nested: "/products", rank: 2, permissions: "motorcycle-models:read" })
 export default MotorcycleModelsPage

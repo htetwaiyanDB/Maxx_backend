@@ -12,6 +12,7 @@ import {
 import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useEffect, useMemo, useState } from "react"
 import { useNavigate } from "react-router-dom"
+import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
 import type { DataTablePaginationState } from "@medusajs/ui"
 import { customerContact, customerName, type CustomerRow } from "../../lib/customer-display"
 
@@ -66,6 +67,7 @@ async function fetchCustomers(queryString: string): Promise<CustomerResponse> {
 }
 
 const MaxxCustomersPage = () => {
+  const canWrite = useCustomRbacAccess("customers:write")
   const navigate = useNavigate()
   const [search, setSearch] = useState("")
   const [pagination, setPagination] = useState<DataTablePaginationState>({ pageIndex: 0, pageSize: PAGE_SIZE })
@@ -107,7 +109,7 @@ const MaxxCustomersPage = () => {
         <DataTable.Toolbar className="flex flex-col items-start justify-between gap-3 md:flex-row md:items-center">
           <Heading level="h1">Customers</Heading>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="small" variant="secondary" onClick={() => navigate("/customers/create")}>Create</Button>
+            {canWrite && <Button size="small" variant="secondary" onClick={() => navigate("/customers/create")}>Create</Button>}
             <DataTable.Search placeholder="Search customers" />
           </div>
         </DataTable.Toolbar>

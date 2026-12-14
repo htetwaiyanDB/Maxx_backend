@@ -75,7 +75,15 @@ const RbacPage = () => {
   })
   const saveRolePermissions = useMutation({
     mutationFn: () => sdk.client.fetch(`/admin/rbac/roles/${encodeURIComponent(editingRole!.id)}/permissions`, { method: "POST", body: { permission_ids: selectedPermissions } }),
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["custom-rbac-roles"] }); setEditingRole(null); toast.success("Permissions updated") },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["custom-rbac-roles"] }),
+        queryClient.invalidateQueries({ queryKey: ["custom-rbac-navigation-access"] }),
+        queryClient.invalidateQueries({ queryKey: ["me-permissions"] }),
+      ])
+      setEditingRole(null)
+      toast.success("Permissions updated")
+    },
     onError: (error) => toast.error(error.message),
   })
 
@@ -149,5 +157,5 @@ const RbacPage = () => {
   </div>
 }
 
-export const config = defineRouteConfig({ label: "Access Control", icon: Key })
+export const config = defineRouteConfig({ label: "Access Control", icon: Key, permissions: "rbac:manage" })
 export default RbacPage

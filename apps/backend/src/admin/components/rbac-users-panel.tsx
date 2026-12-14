@@ -53,7 +53,9 @@ export const RbacUsersPanel = () => {
     return () => clearTimeout(timer)
   }, [search])
 
-  const rolesQuery = useQuery({ queryKey: ["custom-rbac-roles"], queryFn: loadRoles })
+  const accessQuery = useQuery({ queryKey: ["custom-rbac-navigation-access"], queryFn: () => sdk.client.fetch<{ is_super_admin: boolean; permissions: string[] }>("/admin/rbac/me") })
+  const canManageRoles = Boolean(accessQuery.data?.is_super_admin || accessQuery.data?.permissions.includes("rbac:manage"))
+  const rolesQuery = useQuery({ queryKey: ["custom-rbac-roles"], queryFn: loadRoles, enabled: canManageRoles })
   const usersQuery = useQuery({
     queryKey: ["custom-rbac-users", offset, debouncedSearch],
     queryFn: () => {
@@ -63,11 +65,6 @@ export const RbacUsersPanel = () => {
     },
   })
   const meQuery = useQuery({ queryKey: ["custom-rbac-me"], queryFn: () => sdk.admin.user.me() })
-  const myRolesQuery = useQuery({
-    queryKey: ["custom-rbac-my-roles", meQuery.data?.user.id],
-    queryFn: () => sdk.client.fetch<{ roles: Role[] }>(`/admin/rbac/users/${encodeURIComponent(meQuery.data!.user.id)}/roles`),
-    enabled: Boolean(meQuery.data?.user.id),
-  })
   const editingRolesQuery = useQuery({
     queryKey: ["custom-rbac-user-roles", editingUser?.id],
     queryFn: () => sdk.client.fetch<{ roles: Role[] }>(`/admin/rbac/users/${encodeURIComponent(editingUser!.id)}/roles`),
@@ -96,7 +93,8 @@ export const RbacUsersPanel = () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["custom-rbac-users"] }),
         queryClient.invalidateQueries({ queryKey: ["custom-rbac-user-roles", editingUser?.id] }),
-        queryClient.invalidateQueries({ queryKey: ["custom-rbac-my-roles"] }),
+        queryClient.invalidateQueries({ queryKey: ["custom-rbac-navigation-access"] }),
+        queryClient.invalidateQueries({ queryKey: ["me-permissions"] }),
       ])
       setEditingUser(null)
       toast.success("User roles updated")
@@ -128,29 +126,29 @@ export const RbacUsersPanel = () => {
   }
 
   const roles = rolesQuery.data ?? []
-  const isSuperAdmin = Boolean(myRolesQuery.data?.roles.some((role) => role.slug === "super-admin" && role.is_active))
-  const error = rolesQuery.error || usersQuery.error
+  const isSuperAdmin = Boolean(accessQuery.data?.is_super_admin)
+  const error = accessQuery.error || rolesQuery.error || usersQuery.error
   const count = usersQuery.data?.count ?? 0
   return <Container className="p-0">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ui-border-base px-6 py-4">
       <div><Text size="large" weight="plus">Users</Text><Text size="small" className="text-ui-fg-subtle">Create accounts and manage custom roles.</Text></div>
       <div className="flex flex-wrap items-center gap-2"><Input aria-label="Search users" placeholder="Search users" value={search} onChange={(event) => { setSearch(event.target.value); setOffset(0) }} />{isSuperAdmin && <Button size="small" onClick={() => setCreateOpen(true)}>Create user</Button>}</div>
     </div>
-    {(rolesQuery.isLoading || usersQuery.isLoading) && <Text size="small" className="block px-6 py-4">Loading users...</Text>}
+    {(accessQuery.isLoading || rolesQuery.isLoading || usersQuery.isLoading) && <Text size="small" className="block px-6 py-4">Loading users...</Text>}
     {error && <Alert variant="error" className="mx-6 my-4">{error instanceof FetchError && error.status === 403 ? "You do not have permission to view users and roles." : "Could not load users and roles."}</Alert>}
-    {!error && !usersQuery.isLoading && !rolesQuery.isLoading && <>
-      <div className="overflow-x-auto"><Table><Table.Header><Table.Row><Table.HeaderCell>Email</Table.HeaderCell><Table.HeaderCell>Username</Table.HeaderCell><Table.HeaderCell>Created At</Table.HeaderCell><Table.HeaderCell>Updated At</Table.HeaderCell><Table.HeaderCell>Custom Roles</Table.HeaderCell><Table.HeaderCell>Action</Table.HeaderCell></Table.Row></Table.Header><Table.Body>
+    {!error && !usersQuery.isLoading && !rolesQuery.isLoading && !accessQuery.isLoading && <>
+      <div className="overflow-x-auto"><Table><Table.Header><Table.Row><Table.HeaderCell>Email</Table.HeaderCell><Table.HeaderCell>Username</Table.HeaderCell><Table.HeaderCell>Created At</Table.HeaderCell><Table.HeaderCell>Updated At</Table.HeaderCell><Table.HeaderCell>Custom Roles</Table.HeaderCell>{canManageRoles && <Table.HeaderCell>Action</Table.HeaderCell>}</Table.Row></Table.Header><Table.Body>
         {usersQuery.data?.users.map((user) => <Table.Row key={user.id}>
           <Table.Cell><Link to={`/settings/users/${user.id}`} className="text-ui-fg-interactive hover:text-ui-fg-interactive-hover">{user.email}</Link></Table.Cell>
           <Table.Cell><Text size="small">{usernameFor(user)}</Text></Table.Cell>
           <Table.Cell><Text size="small" className="whitespace-nowrap">{formatDate(user.created_at)}</Text></Table.Cell>
           <Table.Cell><Text size="small" className="whitespace-nowrap">{formatDate(user.updated_at)}</Text></Table.Cell>
           <Table.Cell><div className="flex flex-wrap gap-1">{user.roles.length ? user.roles.map((role) => <Badge key={role.id} color={role.is_active ? "green" : "grey"}>{role.name}</Badge>) : <Text size="small" className="text-ui-fg-subtle">No role</Text>}</div></Table.Cell>
-          <Table.Cell><DropdownMenu><DropdownMenu.Trigger asChild><IconButton size="small" variant="transparent" aria-label={`Actions for ${user.email}`}><EllipsisHorizontal /></IconButton></DropdownMenu.Trigger><DropdownMenu.Content align="end">
+          {canManageRoles && <Table.Cell><DropdownMenu><DropdownMenu.Trigger asChild><IconButton size="small" variant="transparent" aria-label={`Actions for ${user.email}`}><EllipsisHorizontal /></IconButton></DropdownMenu.Trigger><DropdownMenu.Content align="end">
             {isSuperAdmin && <DropdownMenu.Item className="gap-x-2" onSelect={() => { setEditUsername(usernameFor(user)); setDetailsUser(user) }}><PencilSquare className="text-ui-fg-subtle" />Edit</DropdownMenu.Item>}
-            <DropdownMenu.Item className="gap-x-2" onSelect={() => { setSelectedRoleIds([]); setEditingUser(user) }}><UserGroup className="text-ui-fg-subtle" />Assign roles</DropdownMenu.Item>
+            {canManageRoles && <DropdownMenu.Item className="gap-x-2" onSelect={() => { setSelectedRoleIds([]); setEditingUser(user) }}><UserGroup className="text-ui-fg-subtle" />Assign roles</DropdownMenu.Item>}
             {isSuperAdmin && <><DropdownMenu.Separator /><DropdownMenu.Item className="gap-x-2 text-ui-fg-error" disabled={user.id === meQuery.data?.user.id || deleteUser.isPending} onSelect={() => { void confirmDelete(user) }}><Trash />Delete</DropdownMenu.Item></>}
-          </DropdownMenu.Content></DropdownMenu></Table.Cell>
+          </DropdownMenu.Content></DropdownMenu></Table.Cell>}
         </Table.Row>)}
       </Table.Body></Table></div>
       <div className="flex items-center justify-end gap-2 px-6 py-4"><Text size="small" className="text-ui-fg-subtle">{count ? offset + 1 : 0}-{Math.min(offset + pageSize, count)} of {count}</Text><Button size="small" variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</Button><Button size="small" variant="secondary" disabled={offset + pageSize >= count} onClick={() => setOffset(offset + pageSize)}>Next</Button></div>

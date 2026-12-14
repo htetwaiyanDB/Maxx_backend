@@ -4,6 +4,7 @@ import Medusa from "@medusajs/js-sdk"
 import { Alert, Badge, Button, Container, Drawer, FocusModal, Input, Label, Switch, Table, Text } from "@medusajs/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
+import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
 
 type Brand = {
   id: string
@@ -98,6 +99,7 @@ function BrandFields({ form, onChange }: { form: BrandForm; onChange: (form: Bra
 
 const MotorcycleBrandsPage = () => {
   const queryClient = useQueryClient()
+  const canWrite = useCustomRbacAccess("motorcycle-brands:write")
   const [search, setSearch] = useState("")
   const [showInactive, setShowInactive] = useState(true)
   const [createOpen, setCreateOpen] = useState(false)
@@ -176,7 +178,7 @@ const MotorcycleBrandsPage = () => {
           <Text size="large" weight="plus">Brands</Text>
           <Text size="small" className="text-ui-fg-subtle">Manage the brands shown in the storefront Finder.</Text>
         </div>
-        <Button size="small" onClick={startCreate}>Add brand</Button>
+        {canWrite && <Button size="small" onClick={startCreate}>Add brand</Button>}
       </div>
       {!isLoading && !error && <Text size="small" className="block px-6 pb-3 text-ui-fg-subtle">{brands.length} of {data?.brands.length ?? 0} brands shown</Text>}
       <div className="flex items-center gap-3 border-t border-ui-border-base px-6 py-4">
@@ -189,7 +191,7 @@ const MotorcycleBrandsPage = () => {
       {error && <Alert variant="error" className="mx-6 mb-4">Could not load brands. This page requires a MaxX admin staff account.</Alert>}
       {isLoading ? <Text size="small" className="px-6 py-4">Loading brands...</Text> : (
         <Table>
-          <Table.Header><Table.Row><Table.HeaderCell>Name</Table.HeaderCell><Table.HeaderCell>Slug</Table.HeaderCell><Table.HeaderCell>Finder</Table.HeaderCell><Table.HeaderCell>Order</Table.HeaderCell><Table.HeaderCell>Action</Table.HeaderCell></Table.Row></Table.Header>
+          <Table.Header><Table.Row><Table.HeaderCell>Name</Table.HeaderCell><Table.HeaderCell>Slug</Table.HeaderCell><Table.HeaderCell>Finder</Table.HeaderCell><Table.HeaderCell>Order</Table.HeaderCell>{canWrite && <Table.HeaderCell>Action</Table.HeaderCell>}</Table.Row></Table.Header>
           <Table.Body>
             {brands.map((brand) => (
               <Table.Row key={brand.id}>
@@ -197,7 +199,7 @@ const MotorcycleBrandsPage = () => {
                 <Table.Cell><Text size="small">{brand.slug}</Text></Table.Cell>
                 <Table.Cell><Badge color={brand.is_active ? "green" : "grey"}>{brand.is_active ? "Active" : "Inactive"}</Badge></Table.Cell>
                 <Table.Cell><Text size="small">{brand.sort_order}</Text></Table.Cell>
-                <Table.Cell><Button size="small" variant="secondary" onClick={() => startEdit(brand)}>Edit</Button></Table.Cell>
+                {canWrite && <Table.Cell><Button size="small" variant="secondary" onClick={() => startEdit(brand)}>Edit</Button></Table.Cell>}
               </Table.Row>
             ))}
           </Table.Body>
@@ -233,5 +235,5 @@ const MotorcycleBrandsPage = () => {
   )
 }
 
-export const config = defineRouteConfig({ label: "Brands", icon: Tag, nested: "/products", rank: 1 })
+export const config = defineRouteConfig({ label: "Brands", icon: Tag, nested: "/products", rank: 1, permissions: "motorcycle-brands:read" })
 export default MotorcycleBrandsPage

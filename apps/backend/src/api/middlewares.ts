@@ -13,6 +13,11 @@ import { assignUserRolesSchema, createAdminUserSchema, createPermissionSchema, c
 export default defineMiddlewares({
   routes: [
     {
+      method: ["GET"],
+      matcher: "/rbac/me/permissions",
+      middlewares: [authenticate("user", ["session", "bearer"])],
+    },
+    {
       matcher: "/admin/rbac/{*splat}",
       middlewares: [authenticate("user", ["session", "bearer"])],
       audit: true,
