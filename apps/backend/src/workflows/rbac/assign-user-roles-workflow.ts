@@ -2,6 +2,7 @@ import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@med
 import { ContainerRegistrationKeys, MedusaError, Modules } from "@medusajs/framework/utils"
 import { RBAC_MODULE } from "../../modules/rbac"
 import type RbacModuleService from "../../modules/rbac/service"
+import { roleIdsForUser, userIdsForRole } from "../../modules/rbac/user-roles"
 
 type Input = { user_id: string; role_ids: string[] }
 
@@ -16,24 +17,19 @@ const assignRolesStep = createStep(
     if (roles.length !== ids.length) throw new MedusaError(MedusaError.Types.INVALID_DATA, "Unknown role ID")
     const { data: users } = await query.graph({
       entity: "user",
-      fields: ["id", "custom_rbac_roles.id"],
+      fields: ["id"],
       filters: { id: input.user_id },
     })
     const user = users[0]
     if (!user) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Admin user not found")
-    const previousIds = ((user as { custom_rbac_roles?: { id: string }[] }).custom_rbac_roles ?? []).map((role) => role.id)
+    const previousIds = await roleIdsForUser(container, input.user_id)
     const removed = previousIds.filter((id) => !ids.includes(id))
     const added = ids.filter((id) => !previousIds.includes(id))
     if (removed.length) {
       const removedRoles = await service.listRoles({ id: removed }, { take: removed.length })
       const superAdmin = removedRoles.find((role) => role.slug === "super-admin")
       if (superAdmin) {
-        const { data: roleRows } = await query.graph({
-          entity: "custom_rbac_role",
-          fields: ["id", "users.id"],
-          filters: { id: superAdmin.id },
-        })
-        const assignedUsers = (roleRows[0] as { users?: { id: string }[] } | undefined)?.users ?? []
+        const assignedUsers = await userIdsForRole(container, superAdmin.id)
         if (assignedUsers.length <= 1) {
           throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "Cannot remove the last super admin")
         }

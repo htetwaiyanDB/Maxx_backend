@@ -2,6 +2,7 @@ import type { ExecArgs } from "@medusajs/framework/types"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
 import { RBAC_MODULE } from "../modules/rbac"
 import type RbacModuleService from "../modules/rbac/service"
+import { roleIdsForUser } from "../modules/rbac/user-roles"
 import { assignUserRolesWorkflow } from "../workflows/rbac/assign-user-roles-workflow"
 import { seedRbacWorkflow } from "../workflows/rbac/seed-rbac-workflow"
 
@@ -17,7 +18,7 @@ export default async function seedRbac({ container }: ExecArgs) {
   const query = container.resolve(ContainerRegistrationKeys.QUERY)
   const { data: users } = await query.graph({
     entity: "user",
-    fields: ["id", "email", "custom_rbac_roles.id"],
+    fields: ["id", "email"],
     ...(targetEmail ? { filters: { email: targetEmail } } : {}),
     pagination: { take: 1, order: { created_at: "ASC" } },
   })
@@ -27,7 +28,7 @@ export default async function seedRbac({ container }: ExecArgs) {
     logger.warn("RBAC seed: no admin user exists; no role assigned")
     return
   }
-  const current = ((first as { custom_rbac_roles?: { id: string }[] }).custom_rbac_roles ?? []).map((role) => role.id)
+  const current = await roleIdsForUser(container, first.id)
   if (!current.includes(result.role_id)) {
     await assignUserRolesWorkflow(container).run({
       input: { user_id: first.id, role_ids: [...current, result.role_id] },
