@@ -33,11 +33,17 @@ async function allPages<T>(path: string, key: string): Promise<T[]> {
 }
 
 function PermissionChecks({ permissions, selected, onChange }: { permissions: Permission[]; selected: string[]; onChange: (ids: string[]) => void }) {
-  return <div className="grid gap-2 sm:grid-cols-2">
-    {permissions.map((permission) => <label key={permission.id} className="flex items-center gap-2 rounded-md border border-ui-border-base px-3 py-2">
-      <input type="checkbox" checked={selected.includes(permission.id)} onChange={(event) => onChange(event.target.checked ? [...selected, permission.id] : selected.filter((id) => id !== permission.id))} />
-      <Text size="small">{permission.code}</Text>
-    </label>)}
+  const [filter, setFilter] = useState("")
+  const visible = permissions.filter((permission) => permission.code.includes(filter.trim().toLowerCase()))
+  return <div className="flex flex-col gap-3">
+    <Input aria-label="Search permissions" placeholder="Search permissions" value={filter} onChange={(event) => setFilter(event.target.value)} />
+    <Text size="small" className="text-ui-fg-subtle">{selected.length} selected · {visible.length} shown</Text>
+    <div className="grid gap-2 sm:grid-cols-2">
+      {visible.map((permission) => <label key={permission.id} className="flex items-center gap-2 rounded-md border border-ui-border-base px-3 py-2">
+        <input type="checkbox" checked={selected.includes(permission.id)} onChange={(event) => onChange(event.target.checked ? [...selected, permission.id] : selected.filter((id) => id !== permission.id))} />
+        <Text size="small">{permission.code}</Text>
+      </label>)}
+    </div>
   </div>
 }
 
@@ -56,6 +62,7 @@ const RbacPage = () => {
   const [email, setEmail] = useState("")
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([])
   const [selectedRoles, setSelectedRoles] = useState<string[]>([])
+  const [permissionFilter, setPermissionFilter] = useState("")
 
   const rolesQuery = useQuery({ queryKey: ["custom-rbac-roles"], queryFn: () => allPages<Role>("/admin/rbac/roles", "roles") })
   const permissionsQuery = useQuery({ queryKey: ["custom-rbac-permissions"], queryFn: () => allPages<Permission>("/admin/rbac/permissions", "permissions") })
@@ -125,8 +132,8 @@ const RbacPage = () => {
       </Container>
 
       <Container className="p-0">
-        <div className="border-b border-ui-border-base px-6 py-4"><Text size="small" weight="plus">Available permissions ({permissions.length})</Text></div>
-        <div className="grid gap-2 px-6 py-4 sm:grid-cols-2 lg:grid-cols-3">{permissions.map((permission) => <Text size="small" key={permission.id}>{permission.code}</Text>)}</div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ui-border-base px-6 py-4"><Text size="small" weight="plus">Available permissions ({permissions.length})</Text><Input aria-label="Filter available permissions" placeholder="Filter permissions" value={permissionFilter} onChange={(event) => setPermissionFilter(event.target.value)} /></div>
+        <div className="grid gap-2 px-6 py-4 sm:grid-cols-2 lg:grid-cols-3">{permissions.filter((permission) => permission.code.includes(permissionFilter.trim().toLowerCase())).map((permission) => <Text size="small" key={permission.id}>{permission.code}</Text>)}</div>
       </Container>
 
       <Container className="p-0">
@@ -160,6 +167,7 @@ const RbacPage = () => {
             <div><Label htmlFor="rbac-resource">Resource</Label><Input id="rbac-resource" value={resource} onChange={(event) => setResource(event.target.value)} placeholder="orders" required /></div>
             <div><Label htmlFor="rbac-action">Action</Label><Input id="rbac-action" value={action} onChange={(event) => setAction(event.target.value)} placeholder="approve" required /></div>
             <Text size="small" className="text-ui-fg-subtle">Code: {resource.trim().toLowerCase()}:{action.trim().toLowerCase()}</Text>
+            <Text size="small" className="text-ui-fg-subtle">New feature read/write codes work on the matching Admin API routes. Other actions need a route guard that checks their code.</Text>
           </FocusModal.Body>
           <FocusModal.Footer><Button size="small" type="submit" disabled={createPermission.isPending} isLoading={createPermission.isPending}>Create</Button></FocusModal.Footer>
         </form>

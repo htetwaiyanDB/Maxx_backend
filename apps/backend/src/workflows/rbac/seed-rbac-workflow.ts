@@ -1,6 +1,7 @@
 import { createStep, createWorkflow, StepResponse, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
 import { RBAC_MODULE } from "../../modules/rbac"
 import type RbacModuleService from "../../modules/rbac/service"
+import { adminFeaturePermissions } from "../../modules/rbac/admin-permissions"
 
 const defaults = [
   ["orders:read", "orders", "read"],
@@ -20,6 +21,11 @@ const seedStep = createStep(
       const [existing] = await service.listPermissions({ code }, { take: 1 })
       const permission = existing ?? await service.createPermissions({ code, resource, action })
       permissionIds.push(permission.id)
+    }
+    for (const definition of adminFeaturePermissions) {
+      if (defaults.some(([code]) => code === definition.code)) continue
+      const [existing] = await service.listPermissions({ code: definition.code }, { take: 1 })
+      if (!existing) await service.createPermissions(definition)
     }
     const roles: { slug: string; name: string; codes: string[] }[] = [
       { slug: "super-admin", name: "Super Admin", codes: defaults.map(([code]) => code) },
