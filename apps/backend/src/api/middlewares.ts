@@ -2,7 +2,7 @@ import { authenticate, configureStoreSearch, defineMiddlewares, validateAndTrans
 import { requireAdminFeaturePermission } from "./middlewares/require-admin-feature-permission"
 import { requireSuperAdmin } from "./middlewares/require-super-admin"
 import { disableLegacyAdminCreation } from "./middlewares/disable-legacy-admin-creation"
-import { assignUserRolesSchema, createAdminUserSchema, createPermissionSchema, createRoleSchema, updateRolePermissionsSchema } from "./admin/rbac/validators"
+import { assignUserRolesSchema, createAdminUserSchema, createPermissionSchema, createRoleSchema, updateAdminUserSchema, updateRolePermissionsSchema } from "./admin/rbac/validators"
 
 // The product index declares filterable `status` and `sales_channel_ids`, so
 // the route narrows it to published products in the key's sales channels.
@@ -31,6 +31,16 @@ export default defineMiddlewares({
       method: ["POST"],
       matcher: "/admin/rbac/users",
       middlewares: [requireSuperAdmin, validateAndTransformBody(createAdminUserSchema)],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/rbac/users/:id",
+      middlewares: [requireSuperAdmin, validateAndTransformBody(updateAdminUserSchema)],
+    },
+    {
+      method: ["DELETE"],
+      matcher: "/admin/rbac/users/:id",
+      middlewares: [requireSuperAdmin],
     },
     {
       method: ["POST"],

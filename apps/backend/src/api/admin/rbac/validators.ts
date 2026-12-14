@@ -20,6 +20,11 @@ export const createAdminUserSchema = z.object({
   last_name: z.string().trim().max(120).optional(),
 }).strict()
 
+export const updateAdminUserSchema = z.object({
+  first_name: z.string().trim().min(1).max(120),
+  last_name: z.string().trim().max(120),
+}).strict()
+
 export const listRbacSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
