@@ -15,6 +15,14 @@ const sdk = new Medusa({
   auth: { type: "session" },
 })
 
+const compactModalStyle = {
+  inset: 0,
+  margin: "auto",
+  width: "min(600px, calc(100vw - 24px))",
+  height: "fit-content",
+  maxHeight: "calc(100dvh - 24px)",
+}
+
 async function allPages<T>(path: string, key: string): Promise<T[]> {
   const rows: T[] = []
   for (let offset = 0; ; offset += 100) {
@@ -130,9 +138,45 @@ const RbacPage = () => {
       </Container>
     </>}
 
-    <FocusModal open={roleOpen} onOpenChange={setRoleOpen}><FocusModal.Content><FocusModal.Header><FocusModal.Title>Create role</FocusModal.Title></FocusModal.Header><form onSubmit={(event: FormEvent) => { event.preventDefault(); createRole.mutate() }}><FocusModal.Body className="flex flex-col gap-4 px-6 py-4"><div><Label htmlFor="rbac-role-name">Name</Label><Input id="rbac-role-name" value={name} onChange={(event) => setName(event.target.value)} required /></div><div><Label htmlFor="rbac-role-slug">Slug</Label><Input id="rbac-role-slug" value={slug} onChange={(event) => setSlug(event.target.value)} required /></div><Text size="small" weight="plus">Permissions</Text><PermissionChecks permissions={permissions} selected={selectedPermissions} onChange={setSelectedPermissions} /></FocusModal.Body><FocusModal.Footer><Button size="small" type="submit" disabled={createRole.isPending} isLoading={createRole.isPending}>Create</Button></FocusModal.Footer></form></FocusModal.Content></FocusModal>
-    <FocusModal open={permissionOpen} onOpenChange={setPermissionOpen}><FocusModal.Content><FocusModal.Header><FocusModal.Title>Create permission</FocusModal.Title></FocusModal.Header><form onSubmit={(event: FormEvent) => { event.preventDefault(); createPermission.mutate() }}><FocusModal.Body className="flex flex-col gap-4 px-6 py-4"><div><Label htmlFor="rbac-resource">Resource</Label><Input id="rbac-resource" value={resource} onChange={(event) => setResource(event.target.value)} placeholder="orders" required /></div><div><Label htmlFor="rbac-action">Action</Label><Input id="rbac-action" value={action} onChange={(event) => setAction(event.target.value)} placeholder="approve" required /></div><Text size="small" className="text-ui-fg-subtle">Code: {resource.trim().toLowerCase()}:{action.trim().toLowerCase()}</Text></FocusModal.Body><FocusModal.Footer><Button size="small" type="submit" disabled={createPermission.isPending} isLoading={createPermission.isPending}>Create</Button></FocusModal.Footer></form></FocusModal.Content></FocusModal>
-    <FocusModal open={inviteOpen} onOpenChange={setInviteOpen}><FocusModal.Content><FocusModal.Header><FocusModal.Title>Invite admin user</FocusModal.Title></FocusModal.Header><form onSubmit={(event: FormEvent) => { event.preventDefault(); inviteUser.mutate() }}><FocusModal.Body className="px-6 py-4"><Label htmlFor="rbac-email">Email</Label><Input id="rbac-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required /></FocusModal.Body><FocusModal.Footer><Button size="small" type="submit" disabled={inviteUser.isPending} isLoading={inviteUser.isPending}>Send invite</Button></FocusModal.Footer></form></FocusModal.Content></FocusModal>
+    <FocusModal open={roleOpen} onOpenChange={setRoleOpen}>
+      <FocusModal.Content style={{ ...compactModalStyle, width: "min(720px, calc(100vw - 24px))" }}>
+        <FocusModal.Header><FocusModal.Title>Create role</FocusModal.Title></FocusModal.Header>
+        <form onSubmit={(event: FormEvent) => { event.preventDefault(); createRole.mutate() }} className="flex min-h-0 flex-col">
+          <FocusModal.Body className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-4">
+            <div><Label htmlFor="rbac-role-name">Name</Label><Input id="rbac-role-name" value={name} onChange={(event) => setName(event.target.value)} required /></div>
+            <div><Label htmlFor="rbac-role-slug">Slug</Label><Input id="rbac-role-slug" value={slug} onChange={(event) => setSlug(event.target.value)} required /></div>
+            <Text size="small" weight="plus">Permissions</Text>
+            <PermissionChecks permissions={permissions} selected={selectedPermissions} onChange={setSelectedPermissions} />
+          </FocusModal.Body>
+          <FocusModal.Footer><Button size="small" type="submit" disabled={createRole.isPending} isLoading={createRole.isPending}>Create</Button></FocusModal.Footer>
+        </form>
+      </FocusModal.Content>
+    </FocusModal>
+    <FocusModal open={permissionOpen} onOpenChange={setPermissionOpen}>
+      <FocusModal.Content style={compactModalStyle}>
+        <FocusModal.Header><FocusModal.Title>Create permission</FocusModal.Title></FocusModal.Header>
+        <form onSubmit={(event: FormEvent) => { event.preventDefault(); createPermission.mutate() }} className="flex min-h-0 flex-col">
+          <FocusModal.Body className="flex min-h-0 flex-col gap-4 overflow-y-auto px-6 py-4">
+            <div><Label htmlFor="rbac-resource">Resource</Label><Input id="rbac-resource" value={resource} onChange={(event) => setResource(event.target.value)} placeholder="orders" required /></div>
+            <div><Label htmlFor="rbac-action">Action</Label><Input id="rbac-action" value={action} onChange={(event) => setAction(event.target.value)} placeholder="approve" required /></div>
+            <Text size="small" className="text-ui-fg-subtle">Code: {resource.trim().toLowerCase()}:{action.trim().toLowerCase()}</Text>
+          </FocusModal.Body>
+          <FocusModal.Footer><Button size="small" type="submit" disabled={createPermission.isPending} isLoading={createPermission.isPending}>Create</Button></FocusModal.Footer>
+        </form>
+      </FocusModal.Content>
+    </FocusModal>
+    <FocusModal open={inviteOpen} onOpenChange={setInviteOpen}>
+      <FocusModal.Content style={compactModalStyle}>
+        <FocusModal.Header><FocusModal.Title>Invite admin user</FocusModal.Title></FocusModal.Header>
+        <form onSubmit={(event: FormEvent) => { event.preventDefault(); inviteUser.mutate() }} className="flex min-h-0 flex-col">
+          <FocusModal.Body className="min-h-0 overflow-y-auto px-6 py-4">
+            <Label htmlFor="rbac-email">Email</Label>
+            <Input id="rbac-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
+          </FocusModal.Body>
+          <FocusModal.Footer><Button size="small" type="submit" disabled={inviteUser.isPending} isLoading={inviteUser.isPending}>Send invite</Button></FocusModal.Footer>
+        </form>
+      </FocusModal.Content>
+    </FocusModal>
 
     <Drawer open={Boolean(editingRole)} onOpenChange={(open) => { if (!open) setEditingRole(null) }}><Drawer.Content><Drawer.Header><Drawer.Title>Permissions for {editingRole?.name}</Drawer.Title></Drawer.Header><Drawer.Body className="overflow-y-auto"><PermissionChecks permissions={permissions} selected={selectedPermissions} onChange={setSelectedPermissions} /></Drawer.Body><Drawer.Footer><Button size="small" onClick={() => saveRolePermissions.mutate()} disabled={saveRolePermissions.isPending} isLoading={saveRolePermissions.isPending}>Save permissions</Button></Drawer.Footer></Drawer.Content></Drawer>
     <Drawer open={Boolean(editingUser)} onOpenChange={(open) => { if (!open) setEditingUser(null) }}><Drawer.Content><Drawer.Header><Drawer.Title>Roles for {editingUser?.email}</Drawer.Title></Drawer.Header><Drawer.Body className="overflow-y-auto">{userRolesQuery.isLoading ? <Text size="small">Loading roles...</Text> : <div className="flex flex-col gap-2">{roles.map((role) => <label key={role.id} className="flex items-center gap-2"><input type="checkbox" checked={selectedRoles.includes(role.id)} onChange={(event) => setSelectedRoles(event.target.checked ? [...selectedRoles, role.id] : selectedRoles.filter((id) => id !== role.id))} /><Text size="small">{role.name}</Text></label>)}</div>}</Drawer.Body><Drawer.Footer><Button size="small" onClick={() => saveUserRoles.mutate()} disabled={saveUserRoles.isPending || userRolesQuery.isLoading || Boolean(userRolesQuery.error)} isLoading={saveUserRoles.isPending}>Save roles</Button></Drawer.Footer></Drawer.Content></Drawer>
