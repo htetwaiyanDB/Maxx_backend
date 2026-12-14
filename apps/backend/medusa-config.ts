@@ -87,6 +87,7 @@ module.exports = defineConfig({
       },
     },
     { resolve: "./src/modules/maxx" },
+    { resolve: "./src/modules/rbac" },
     {
       resolve: "@medusajs/medusa/settings",
       options: {

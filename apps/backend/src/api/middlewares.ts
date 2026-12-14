@@ -1,4 +1,6 @@
-import { authenticate, configureStoreSearch, defineMiddlewares } from "@medusajs/framework/http"
+import { authenticate, configureStoreSearch, defineMiddlewares, validateAndTransformBody } from "@medusajs/framework/http"
+import { requirePermission } from "./middlewares/require-permission"
+import { assignUserRolesSchema, createPermissionSchema, createRoleSchema, updateRolePermissionsSchema } from "./admin/rbac/validators"
 
 // The product index declares filterable `status` and `sales_channel_ids`, so
 // the route narrows it to published products in the key's sales channels.
@@ -8,6 +10,83 @@ import { authenticate, configureStoreSearch, defineMiddlewares } from "@medusajs
 // requests but reads an optional customer identity for customer-group prices.
 export default defineMiddlewares({
   routes: [
+    {
+      matcher: "/admin/rbac/{*splat}",
+      middlewares: [authenticate("user", ["session", "bearer"]), requirePermission("rbac:manage")],
+      audit: true,
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/rbac/roles",
+      middlewares: [validateAndTransformBody(createRoleSchema)],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/rbac/users/:id/roles",
+      middlewares: [validateAndTransformBody(assignUserRolesSchema)],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/rbac/permissions",
+      middlewares: [validateAndTransformBody(createPermissionSchema)],
+    },
+    {
+      method: ["POST"],
+      matcher: "/admin/rbac/roles/:id/permissions",
+      middlewares: [validateAndTransformBody(updateRolePermissionsSchema)],
+    },
+    {
+      method: ["GET"],
+      matcher: /^\/admin\/orders(?:\/|$)/,
+      middlewares: [requirePermission("orders:read")],
+    },
+    {
+      method: ["POST", "PUT", "PATCH", "DELETE"],
+      matcher: /^\/admin\/orders(?:\/|$)/,
+      middlewares: [requirePermission("orders:write")],
+    },
+    {
+      method: ["GET"],
+      matcher: /^\/admin\/products(?:\/|$)/,
+      middlewares: [requirePermission("products:read")],
+    },
+    {
+      method: ["POST", "PUT", "PATCH", "DELETE"],
+      matcher: /^\/admin\/products(?:\/|$)/,
+      middlewares: [requirePermission("products:write")],
+    },
+    {
+      matcher: /^\/admin\/users(?!\/me(?:\/|$))(?:\/|$)/,
+      middlewares: [requirePermission("rbac:manage")],
+    },
+    {
+      matcher: /^\/admin\/invites(?:\/|$)/,
+      middlewares: [requirePermission("rbac:manage")],
+    },
+    {
+      method: ["GET"],
+      matcher: /^\/admin\/maxx\/(?:orders|after-sales)(?:\/|$)/,
+      middlewares: [requirePermission("orders:read")],
+    },
+    {
+      method: ["POST", "PUT", "PATCH", "DELETE"],
+      matcher: /^\/admin\/maxx\/(?:orders|after-sales)(?:\/|$)/,
+      middlewares: [requirePermission("orders:write")],
+    },
+    {
+      matcher: /^\/admin\/maxx\/reports(?:\/|$)/,
+      middlewares: [requirePermission("reports:read")],
+    },
+    {
+      method: ["GET"],
+      matcher: /^\/admin\/maxx\/(?:motorcycle-brands|motorcycle-models|compatibilities|products)(?:\/|$)/,
+      middlewares: [requirePermission("products:read")],
+    },
+    {
+      method: ["POST", "PUT", "PATCH", "DELETE"],
+      matcher: /^\/admin\/maxx\/(?:motorcycle-brands|motorcycle-models|compatibilities|products)(?:\/|$)/,
+      middlewares: [requirePermission("products:write")],
+    },
     {
       matcher: "/admin/maxx/{*splat}",
       middlewares: [authenticate("user", ["session", "bearer", "api-key"])],
