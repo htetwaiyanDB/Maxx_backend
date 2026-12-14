@@ -1,7 +1,7 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
-import { Key } from "@medusajs/icons"
+import { ChevronDownMini, ChevronRightMini, Key } from "@medusajs/icons"
 import Medusa, { FetchError } from "@medusajs/js-sdk"
-import { Alert, Badge, Button, Container, Drawer, FocusModal, Input, Label, Table, Text, toast } from "@medusajs/ui"
+import { Alert, Badge, Button, Checkbox, Container, Drawer, FocusModal, IconButton, Input, Label, Table, Text, toast } from "@medusajs/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
 import { RbacUsersPanel } from "../../../components/rbac-users-panel"
@@ -35,16 +35,58 @@ async function allPages<T>(path: string, key: string): Promise<T[]> {
 
 function PermissionChecks({ permissions, selected, onChange }: { permissions: Permission[]; selected: string[]; onChange: (ids: string[]) => void }) {
   const [filter, setFilter] = useState("")
-  const visible = permissions.filter((permission) => permission.code.includes(filter.trim().toLowerCase()))
+  const [expanded, setExpanded] = useState<string[]>([])
+  const grouped = new Map<string, Permission[]>()
+  for (const permission of permissions) {
+    const items = grouped.get(permission.resource) ?? []
+    items.push(permission)
+    grouped.set(permission.resource, items)
+  }
+  const term = filter.trim().toLowerCase()
+  const groups = [...grouped.entries()]
+    .filter(([resource, items]) => resource.toLowerCase().includes(term) || items.some((item) => item.code.toLowerCase().includes(term)))
+    .sort(([left], [right]) => left.localeCompare(right))
+
+  function toggleGroup(items: Permission[], checked: boolean) {
+    const next = new Set(selected)
+    for (const item of items) {
+      if (checked) next.add(item.id)
+      else next.delete(item.id)
+    }
+    onChange([...next])
+  }
+
   return <div className="flex flex-col gap-3">
-    <Input aria-label="Search permissions" placeholder="Search permissions" value={filter} onChange={(event) => setFilter(event.target.value)} />
-    <Text size="small" className="text-ui-fg-subtle">{selected.length} selected · {visible.length} shown</Text>
-    <div className="grid gap-2 sm:grid-cols-2">
-      {visible.map((permission) => <label key={permission.id} className="flex items-center gap-2 rounded-md border border-ui-border-base px-3 py-2">
-        <input type="checkbox" checked={selected.includes(permission.id)} onChange={(event) => onChange(event.target.checked ? [...selected, permission.id] : selected.filter((id) => id !== permission.id))} />
-        <Text size="small">{permission.code}</Text>
-      </label>)}
+    <Input aria-label="Search permissions" placeholder="Search resources or actions" value={filter} onChange={(event) => setFilter(event.target.value)} />
+    <Text size="small" className="text-ui-fg-subtle">{selected.length} of {permissions.length} permissions selected · {groups.length} groups shown</Text>
+    <div className="grid items-start gap-2 sm:grid-cols-2">
+      {groups.map(([resource, items]) => {
+        const selectedCount = items.filter((item) => selected.includes(item.id)).length
+        const isExpanded = expanded.includes(resource)
+        return <div key={resource} className="rounded-md border border-ui-border-base bg-ui-bg-base">
+          <div className="flex items-center gap-2 px-3 py-2">
+            <Checkbox
+              id={`permission-group-${resource}`}
+              checked={selectedCount === items.length ? true : selectedCount > 0 ? "indeterminate" : false}
+              onCheckedChange={(checked) => toggleGroup(items, checked === true)}
+              aria-label={`Select all ${resource} permissions`}
+            />
+            <Label htmlFor={`permission-group-${resource}`} className="min-w-0 flex-1 cursor-pointer truncate" title={resource}>{resource}</Label>
+            <Text size="xsmall" className="shrink-0 text-ui-fg-subtle">{selectedCount}/{items.length}</Text>
+            <IconButton size="small" variant="transparent" type="button" aria-label={`${isExpanded ? "Hide" : "Show"} ${resource} actions`} aria-expanded={isExpanded} aria-controls={`permission-actions-${resource}`} onClick={() => setExpanded(isExpanded ? expanded.filter((name) => name !== resource) : [...expanded, resource])}>
+              {isExpanded ? <ChevronDownMini /> : <ChevronRightMini />}
+            </IconButton>
+          </div>
+          {isExpanded && <div id={`permission-actions-${resource}`} className="flex flex-col gap-2 border-t border-ui-border-base px-3 py-2">
+            {items.map((permission) => <div key={permission.id} className="flex items-center gap-2">
+              <Checkbox id={`permission-${permission.id}`} checked={selected.includes(permission.id)} onCheckedChange={(checked) => onChange(checked === true ? [...selected, permission.id] : selected.filter((id) => id !== permission.id))} />
+              <Label htmlFor={`permission-${permission.id}`} className="cursor-pointer">{permission.code}</Label>
+            </div>)}
+          </div>}
+        </div>
+      })}
     </div>
+    {!groups.length && <Text size="small" className="text-ui-fg-subtle">No matching permissions.</Text>}
   </div>
 }
 
