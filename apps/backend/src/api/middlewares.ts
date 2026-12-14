@@ -73,7 +73,7 @@ export default defineMiddlewares({
       audit: true,
     },
     {
-      matcher: /^\/admin(?:\/|$)/,
+      matcher: "/admin",
       middlewares: [requireAdminFeaturePermission],
     },
     {

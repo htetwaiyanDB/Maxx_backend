@@ -30,8 +30,12 @@ export function adminPermissionForRequest(path: string, method: string): string 
   if (segments[0] !== "admin") return null
   if (method === "OPTIONS") return null
   if (segments[1] === "feature-flags" && method === "GET") return null
+  // The stock Admin shell needs these read-only configuration requests before
+  // it can render any page, including Orders and Products.
+  if (method === "GET" && segments.length === 2 && ["stores", "modules", "configuration", "views", "locales", "plugins"].includes(segments[1])) return null
   if (segments[1] === "invites" && segments[2] === "accept" && method === "POST") return null
   if (segments[1] === "users" && segments[2] === "me") return null
+  if (segments[1] === "rbac" && segments[2] === "me" && method === "GET") return null
   if (segments[1] === "rbac") return "rbac:manage"
   if (segments[1] === "invites") return "rbac:manage"
   if (segments[1] === "maxx") {
