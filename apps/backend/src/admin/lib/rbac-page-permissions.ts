@@ -37,8 +37,14 @@ const pagePermissions: Record<string, string> = {
 }
 
 const publicAccountPages = ["/settings/profile", "/settings/my-account"]
+const publicAuthPages = ["/login", "/reset-password", "/invite"]
+
+export function isPublicAuthPage(path: string): boolean {
+  return publicAuthPages.some((page) => path === page || path.startsWith(`${page}/`))
+}
 
 export function permissionForPage(path: string): string | null {
+  if (isPublicAuthPage(path)) return null
   if (publicAccountPages.some((page) => path === page || path.startsWith(`${page}/`))) return null
   const page = Object.keys(pagePermissions).sort((a, b) => b.length - a.length)
     .find((page) => path === page || path.startsWith(`${page}/`))

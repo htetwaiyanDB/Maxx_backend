@@ -1,6 +1,6 @@
 import { adminFeaturePermissions, adminPermissionForRequest, coreAdminResources, maxxAdminResources } from "../admin-permissions"
 import { dashboardPermissionsForAccess } from "../dashboard-permissions"
-import { canOpenSettings, permissionForPage } from "../../../admin/lib/rbac-page-permissions"
+import { canOpenSettings, isPublicAuthPage, permissionForPage } from "../../../admin/lib/rbac-page-permissions"
 
 describe("Admin feature permissions", () => {
   it("covers each configured core and MaxX resource for reads and writes", () => {
@@ -39,6 +39,14 @@ describe("Admin feature permissions", () => {
     expect(adminPermissionForRequest("/admin/layouts/sidebar/configuration", "POST")).toBe("layouts:write")
     expect(adminPermissionForRequest("/admin/views/product/configurations", "POST")).toBe("views:write")
     expect(adminPermissionForRequest("/store/products", "GET")).toBeNull()
+  })
+
+  it("leaves authentication pages outside the navigation permission guard", () => {
+    for (const path of ["/login", "/reset-password", "/invite", "/invite/accept"]) {
+      expect(isPublicAuthPage(path)).toBe(true)
+      expect(permissionForPage(path)).toBeNull()
+    }
+    expect(isPublicAuthPage("/products")).toBe(false)
   })
 
   it("maps each default role to the dashboard's read and action permissions", () => {

@@ -1,9 +1,9 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk"
-import Medusa from "@medusajs/js-sdk"
+import Medusa, { FetchError } from "@medusajs/js-sdk"
 import { useQuery } from "@tanstack/react-query"
 import { useEffect, useLayoutEffect } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { canOpenSettings, firstAllowedPage, permissionForPage } from "../lib/rbac-page-permissions"
+import { canOpenSettings, firstAllowedPage, isPublicAuthPage, permissionForPage } from "../lib/rbac-page-permissions"
 
 type Access = { user_id: string; is_super_admin: boolean; permissions: string[] }
 
@@ -34,13 +34,18 @@ function hideDeniedSidebarLinks(access: Access | undefined) {
 const RbacNavigationWidget = () => {
   const location = useLocation()
   const navigate = useNavigate()
-  const { data, isPending } = useQuery({
+  const { data, error, isPending } = useQuery({
     queryKey: ["custom-rbac-navigation-access"],
     queryFn: () => sdk.client.fetch<Access>("/admin/rbac/me"),
     staleTime: 30_000,
   })
 
   useLayoutEffect(() => {
+    if (isPublicAuthPage(location.pathname)) return
+    if (error instanceof FetchError && error.status === 401) {
+      navigate("/login", { replace: true })
+      return
+    }
     if (isPending) return
     const codes = new Set(data?.permissions ?? [])
     if (data?.is_super_admin) return
@@ -50,7 +55,7 @@ const RbacNavigationWidget = () => {
       const required = permissionForPage(location.pathname)
       if (required !== null && !codes.has(required)) navigate(firstAllowedPage(codes), { replace: true })
     }
-  }, [data, isPending, location.pathname, navigate])
+  }, [data, error, isPending, location.pathname, navigate])
 
   useEffect(() => {
     if (isPending) return
