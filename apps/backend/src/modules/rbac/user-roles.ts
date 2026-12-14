@@ -13,6 +13,18 @@ export async function roleIdsForUser(container: MedusaContainer, userId: string)
   return [...new Set(rows.map((row) => row.custom_rbac_role_id))]
 }
 
+export async function roleIdsByUser(container: MedusaContainer, userIds: string[]): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>(userIds.map((id) => [id, []]))
+  if (!userIds.length) return result
+  const link = container.resolve(ContainerRegistrationKeys.LINK)
+  const rows = await link.list({
+    [Modules.USER]: { user_id: userIds },
+    [RBAC_MODULE]: { custom_rbac_role_id: { $ne: null } },
+  }) as UserRoleLink[]
+  for (const row of rows) result.get(row.user_id)?.push(row.custom_rbac_role_id)
+  return result
+}
+
 export async function userIdsForRole(container: MedusaContainer, roleId: string): Promise<string[]> {
   const link = container.resolve(ContainerRegistrationKeys.LINK)
   const rows = await link.list({
