@@ -5,7 +5,7 @@ import { RBAC_MODULE } from "../../modules/rbac"
 import type RbacModuleService from "../../modules/rbac/service"
 import { assignUserRolesWorkflow } from "./assign-user-roles-workflow"
 
-type Input = { email: string; auth_identity_id: string; role_id: string }
+type Input = { email: string; auth_identity_id: string; role_id: string; first_name?: string; last_name?: string }
 
 const validateNewAdminStep = createStep(
   "validate-new-admin",
@@ -27,7 +27,7 @@ export const createAdminUserWorkflow = createWorkflow(
   (input: Input) => {
     validateNewAdminStep({ email: input.email, role_id: input.role_id })
     const user = createUserAccountWorkflow.runAsStep({
-      input: { authIdentityId: input.auth_identity_id, userData: { email: input.email } },
+      input: { authIdentityId: input.auth_identity_id, userData: { email: input.email, first_name: input.first_name, last_name: input.last_name } },
     })
     const assignment = transform({ user, input }, ({ user, input }) => ({ user_id: user.id, role_ids: [input.role_id] }))
     assignUserRolesWorkflow.runAsStep({ input: assignment })

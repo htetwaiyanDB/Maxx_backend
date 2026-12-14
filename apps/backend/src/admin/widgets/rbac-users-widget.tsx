@@ -1,8 +1,20 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk"
-import { RbacUsersPanel } from "../components/rbac-users-panel"
+import { useLayoutEffect } from "react"
+import { useLocation, useNavigate } from "react-router-dom"
 
-const RbacUsersWidget = () => <RbacUsersPanel hideWhenForbidden />
+const RbacUsersWidget = () => {
+  const location = useLocation()
+  const navigate = useNavigate()
 
-export const config = defineWidgetConfig({ zone: "user.list.before" })
+  useLayoutEffect(() => {
+    if (location.pathname.replace(/\/$/, "") === "/settings/users") {
+      navigate(`/settings/team-users${location.search}`, { replace: true })
+    }
+  }, [location.pathname, location.search, navigate])
+
+  return null
+}
+
+export const config = defineWidgetConfig({ zone: "user.list" })
 
 export default RbacUsersWidget

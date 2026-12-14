@@ -6,14 +6,14 @@ import { roleIdsByUser } from "../../../../modules/rbac/user-roles"
 import type { z } from "@medusajs/framework/zod"
 import { createAdminUserWorkflow } from "../../../../workflows/rbac/create-admin-user-workflow"
 import { deleteOrphanAuthIdentityWorkflow } from "../../../../workflows/rbac/delete-orphan-auth-identity-workflow"
-import { listRbacSchema, type createAdminUserSchema } from "../validators"
+import { listRbacUsersSchema, type createAdminUserSchema } from "../validators"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const parsed = listRbacSchema.safeParse(req.query)
+  const parsed = listRbacUsersSchema.safeParse(req.query)
   if (!parsed.success) return res.status(400).json({ message: "Invalid pagination" })
-  const { limit, offset } = parsed.data
+  const { limit, offset, q } = parsed.data
   const userService = req.scope.resolve(Modules.USER)
-  const [users, count] = await userService.listAndCountUsers({}, { take: limit, skip: offset, order: { email: "ASC" } })
+  const [users, count] = await userService.listAndCountUsers(q ? { q } : {}, { take: limit, skip: offset, order: { email: "ASC" } })
   const linkedRoleIds = await roleIdsByUser(req.scope, users.map((user) => user.id))
   const uniqueRoleIds = [...new Set([...linkedRoleIds.values()].flat())]
   const rbacService = req.scope.resolve(RBAC_MODULE) as RbacModuleService
@@ -23,6 +23,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     users: users.map((user) => ({
       id: user.id,
       email: user.email,
+      first_name: user.first_name,
+      last_name: user.last_name,
+      created_at: user.created_at,
+      updated_at: user.updated_at,
       roles: (linkedRoleIds.get(user.id) ?? []).map((id) => roleById.get(id)).filter((role) => role !== undefined).sort((a, b) => a.name.localeCompare(b.name)),
     })),
     count,
@@ -32,7 +36,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
 }
 
 export async function POST(req: MedusaRequest<z.infer<typeof createAdminUserSchema>>, res: MedusaResponse) {
-  const { email, password, role_id } = req.validatedBody
+  const { email, password, role_id, first_name, last_name } = req.validatedBody
   const auth = req.scope.resolve(Modules.AUTH)
   const registration = await auth.register("emailpass", { body: { email, password } })
   if (!registration.success || !registration.authIdentity?.id) {
@@ -42,7 +46,7 @@ export async function POST(req: MedusaRequest<z.infer<typeof createAdminUserSche
   let user
   try {
     const result = await createAdminUserWorkflow(req.scope).run({
-      input: { email, role_id, auth_identity_id: authIdentityId },
+      input: { email, role_id, first_name, last_name, auth_identity_id: authIdentityId },
     })
     user = result.result
   } catch (error) {

@@ -16,11 +16,17 @@ export const createAdminUserSchema = z.object({
   email: z.email().trim().toLowerCase().max(255),
   password: z.string().min(12).max(128),
   role_id: z.string().min(1),
+  first_name: z.string().trim().max(120).optional(),
+  last_name: z.string().trim().max(120).optional(),
 }).strict()
 
 export const listRbacSchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
   offset: z.coerce.number().int().min(0).default(0),
+})
+
+export const listRbacUsersSchema = listRbacSchema.extend({
+  q: z.string().trim().max(120).optional(),
 })
 
 export const createPermissionSchema = z.object({
