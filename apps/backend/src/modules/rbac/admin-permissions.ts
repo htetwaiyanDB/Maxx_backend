@@ -33,6 +33,9 @@ export function adminPermissionForRequest(path: string, method: string): string 
   // The stock Admin shell needs these read-only configuration requests before
   // it can render any page, including Orders and Products.
   if (method === "GET" && segments.length === 2 && ["stores", "modules", "configuration", "views", "locales", "plugins"].includes(segments[1])) return null
+  // Dashboard tables and the sidebar load per-user layout and view metadata
+  // from nested routes. These GETs contain UI configuration, not feature data.
+  if (method === "GET" && ["layouts", "views"].includes(segments[1])) return null
   if (segments[1] === "invites" && segments[2] === "accept" && method === "POST") return null
   if (segments[1] === "users" && segments[2] === "me") return null
   if (segments[1] === "rbac" && segments[2] === "me" && method === "GET") return null

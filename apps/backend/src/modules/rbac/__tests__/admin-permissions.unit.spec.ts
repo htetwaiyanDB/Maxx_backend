@@ -32,6 +32,12 @@ describe("Admin feature permissions", () => {
     expect(adminPermissionForRequest("/admin/users/me", "POST")).toBeNull()
     expect(adminPermissionForRequest("/admin/rbac/me", "GET")).toBeNull()
     expect(adminPermissionForRequest("/admin/modules", "GET")).toBeNull()
+    expect(adminPermissionForRequest("/admin/layouts/sidebar/configuration", "GET")).toBeNull()
+    expect(adminPermissionForRequest("/admin/layouts/product.list/configuration", "GET")).toBeNull()
+    expect(adminPermissionForRequest("/admin/views/product/columns", "GET")).toBeNull()
+    expect(adminPermissionForRequest("/admin/views/product/configurations/active", "GET")).toBeNull()
+    expect(adminPermissionForRequest("/admin/layouts/sidebar/configuration", "POST")).toBe("layouts:write")
+    expect(adminPermissionForRequest("/admin/views/product/configurations", "POST")).toBe("views:write")
     expect(adminPermissionForRequest("/store/products", "GET")).toBeNull()
   })
 
