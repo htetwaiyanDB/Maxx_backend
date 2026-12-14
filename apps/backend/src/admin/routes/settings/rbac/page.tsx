@@ -33,19 +33,22 @@ async function allPages<T>(path: string, key: string): Promise<T[]> {
   }
 }
 
-function PermissionChecks({ permissions, selected, onChange }: { permissions: Permission[]; selected: string[]; onChange: (ids: string[]) => void }) {
-  const [filter, setFilter] = useState("")
-  const [expanded, setExpanded] = useState<string[]>([])
+function groupPermissions(permissions: Permission[]): [string, Permission[]][] {
   const grouped = new Map<string, Permission[]>()
   for (const permission of permissions) {
     const items = grouped.get(permission.resource) ?? []
     items.push(permission)
     grouped.set(permission.resource, items)
   }
+  return [...grouped.entries()].sort(([left], [right]) => left.localeCompare(right))
+}
+
+function PermissionChecks({ permissions, selected, onChange }: { permissions: Permission[]; selected: string[]; onChange: (ids: string[]) => void }) {
+  const [filter, setFilter] = useState("")
+  const [expanded, setExpanded] = useState<string[]>([])
   const term = filter.trim().toLowerCase()
-  const groups = [...grouped.entries()]
+  const groups = groupPermissions(permissions)
     .filter(([resource, items]) => resource.toLowerCase().includes(term) || items.some((item) => item.code.toLowerCase().includes(term)))
-    .sort(([left], [right]) => left.localeCompare(right))
 
   function toggleGroup(items: Permission[], checked: boolean) {
     const next = new Set(selected)
@@ -90,17 +93,37 @@ function PermissionChecks({ permissions, selected, onChange }: { permissions: Pe
   </div>
 }
 
+function PermissionCatalog({ permissions }: { permissions: Permission[] }) {
+  const [filter, setFilter] = useState("")
+  const term = filter.trim().toLowerCase()
+  const groups = groupPermissions(permissions)
+    .map(([resource, items]) => [resource, items.filter((item) => item.code.toLowerCase().includes(term))] as const)
+    .filter(([, items]) => items.length > 0)
+
+  return <div className="flex flex-col gap-4">
+    <Input aria-label="Search available permissions" placeholder="Search resource or action" value={filter} onChange={(event) => setFilter(event.target.value)} />
+    <Text size="small" className="text-ui-fg-subtle">{groups.length} of {groupPermissions(permissions).length} resources shown</Text>
+    <div className="divide-y divide-ui-border-base rounded-md border border-ui-border-base">
+      {groups.map(([resource, items]) => <div key={resource} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+        <Text size="small" weight="plus" className="min-w-0 break-words">{resource}</Text>
+        <div className="flex flex-wrap gap-1.5">{items.map((item) => <Badge key={item.id} color="grey" title={item.code}>{item.action}</Badge>)}</div>
+      </div>)}
+      {!groups.length && <Text size="small" className="block px-4 py-5 text-ui-fg-subtle">No matching permissions.</Text>}
+    </div>
+  </div>
+}
+
 const RbacPage = () => {
   const queryClient = useQueryClient()
   const [roleOpen, setRoleOpen] = useState(false)
   const [permissionOpen, setPermissionOpen] = useState(false)
   const [editingRole, setEditingRole] = useState<Role | null>(null)
+  const [catalogOpen, setCatalogOpen] = useState(false)
   const [name, setName] = useState("")
   const [slug, setSlug] = useState("")
   const [resource, setResource] = useState("")
   const [action, setAction] = useState("")
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([])
-  const [permissionFilter, setPermissionFilter] = useState("")
 
   const rolesQuery = useQuery({ queryKey: ["custom-rbac-roles"], queryFn: () => allPages<Role>("/admin/rbac/roles", "roles") })
   const permissionsQuery = useQuery({ queryKey: ["custom-rbac-permissions"], queryFn: () => allPages<Permission>("/admin/rbac/permissions", "permissions") })
@@ -154,17 +177,36 @@ const RbacPage = () => {
       <Container className="p-0">
         <div className="border-b border-ui-border-base px-6 py-4"><Text size="small" weight="plus">Roles</Text></div>
         <Table><Table.Header><Table.Row><Table.HeaderCell>Role</Table.HeaderCell><Table.HeaderCell>Status</Table.HeaderCell><Table.HeaderCell>Permissions</Table.HeaderCell><Table.HeaderCell>Action</Table.HeaderCell></Table.Row></Table.Header><Table.Body>
-          {roles.map((role) => <Table.Row key={role.id}><Table.Cell><Text size="small" weight="plus">{role.name}</Text><Text size="small" className="text-ui-fg-subtle">{role.slug}</Text></Table.Cell><Table.Cell><Badge color={role.is_active ? "green" : "grey"}>{role.is_active ? "Active" : "Inactive"}</Badge></Table.Cell><Table.Cell><Text size="small">{role.permissions?.map((grant) => grant.permission.code).join(", ") || "None"}</Text></Table.Cell><Table.Cell><Button size="small" variant="secondary" disabled={role.slug === "super-admin"} onClick={() => { setEditingRole(role); setSelectedPermissions(role.permissions?.map((grant) => grant.permission_id) ?? []) }}>Edit permissions</Button></Table.Cell></Table.Row>)}
+          {roles.map((role) => {
+            const grants = role.permissions ?? []
+            const resourceCount = new Set(grants.map((grant) => grant.permission.resource)).size
+            return <Table.Row key={role.id}>
+              <Table.Cell><Text size="small" weight="plus">{role.name}</Text><Text size="small" className="text-ui-fg-subtle">{role.slug}</Text></Table.Cell>
+              <Table.Cell><Badge color={role.is_active ? "green" : "grey"}>{role.is_active ? "Active" : "Inactive"}</Badge></Table.Cell>
+              <Table.Cell><Text size="small">{role.slug === "super-admin" ? "Full access" : grants.length ? `${grants.length} permissions across ${resourceCount} resources` : "No permissions"}</Text></Table.Cell>
+              <Table.Cell><Button size="small" variant="secondary" disabled={role.slug === "super-admin"} onClick={() => { setEditingRole(role); setSelectedPermissions(grants.map((grant) => grant.permission_id)) }}>Edit permissions</Button></Table.Cell>
+            </Table.Row>
+          })}
         </Table.Body></Table>
       </Container>
 
-      <Container className="p-0">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-ui-border-base px-6 py-4"><Text size="small" weight="plus">Available permissions ({permissions.length})</Text><Input aria-label="Filter available permissions" placeholder="Filter permissions" value={permissionFilter} onChange={(event) => setPermissionFilter(event.target.value)} /></div>
-        <div className="grid gap-2 px-6 py-4 sm:grid-cols-2 lg:grid-cols-3">{permissions.filter((permission) => permission.code.includes(permissionFilter.trim().toLowerCase())).map((permission) => <Text size="small" key={permission.id}>{permission.code}</Text>)}</div>
+      <Container className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+        <div>
+          <Text size="small" weight="plus">Available permissions</Text>
+          <Text size="small" className="text-ui-fg-subtle">{permissions.length} permissions across {groupPermissions(permissions).length} resources</Text>
+        </div>
+        <Button size="small" variant="secondary" onClick={() => setCatalogOpen(true)}>Browse permissions</Button>
       </Container>
 
       <RbacUsersPanel />
     </>}
+
+    <Drawer open={catalogOpen} onOpenChange={setCatalogOpen}>
+      <Drawer.Content>
+        <Drawer.Header><Drawer.Title>Available permissions</Drawer.Title></Drawer.Header>
+        <Drawer.Body className="overflow-y-auto"><PermissionCatalog permissions={permissions} /></Drawer.Body>
+      </Drawer.Content>
+    </Drawer>
 
     <FocusModal open={roleOpen} onOpenChange={setRoleOpen}>
       <FocusModal.Content style={{ ...compactModalStyle, width: "min(720px, calc(100vw - 24px))" }}>
