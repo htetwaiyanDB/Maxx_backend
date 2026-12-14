@@ -3,16 +3,20 @@ import type { z } from "@medusajs/framework/zod"
 import { assignUserRolesWorkflow } from "../../../../../../workflows/rbac/assign-user-roles-workflow"
 import type { assignUserRolesSchema } from "../../../validators"
 import { ContainerRegistrationKeys, MedusaError } from "@medusajs/framework/utils"
+import { RBAC_MODULE } from "../../../../../../modules/rbac"
+import type RbacModuleService from "../../../../../../modules/rbac/service"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "user",
-    fields: ["id", "custom_rbac_roles.id", "custom_rbac_roles.name", "custom_rbac_roles.slug"],
+    fields: ["id", "custom_rbac_roles.id"],
     filters: { id: req.params.id },
   })
   if (!data[0]) throw new MedusaError(MedusaError.Types.NOT_FOUND, "Admin user not found")
-  const roles = (data[0] as { custom_rbac_roles?: { id: string; name: string; slug: string }[] }).custom_rbac_roles ?? []
+  const ids = ((data[0] as { custom_rbac_roles?: { id: string }[] }).custom_rbac_roles ?? []).map((role) => role.id)
+  const service = req.scope.resolve(RBAC_MODULE) as RbacModuleService
+  const roles = ids.length ? await service.listRoles({ id: ids }, { take: ids.length }) : []
   res.json({ user_id: req.params.id, roles })
 }
 

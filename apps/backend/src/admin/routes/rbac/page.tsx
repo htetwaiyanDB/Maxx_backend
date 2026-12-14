@@ -1,6 +1,6 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { Key } from "@medusajs/icons"
-import Medusa from "@medusajs/js-sdk"
+import Medusa, { FetchError } from "@medusajs/js-sdk"
 import { Alert, Badge, Button, Container, Drawer, FocusModal, Input, Label, Table, Text, toast } from "@medusajs/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState, type FormEvent } from "react"
@@ -99,7 +99,13 @@ const RbacPage = () => {
         <div className="flex gap-2"><Button size="small" variant="secondary" onClick={() => setPermissionOpen(true)}>Add permission</Button><Button size="small" onClick={() => { setName(""); setSlug(""); setSelectedPermissions([]); setRoleOpen(true) }}>Add role</Button></div>
       </div>
       {isLoading && <Text size="small" className="px-6 py-4">Loading access data...</Text>}
-      {error && <Alert variant="error" className="mx-6 mb-4">Could not load access data. An RBAC manager role is required.</Alert>}
+      {error && <Alert variant="error" className="mx-6 mb-4">
+        {error instanceof FetchError && error.status === 403
+          ? "You do not have permission to manage access control."
+          : error instanceof FetchError && (error.status ?? 0) >= 500
+            ? `Access control failed on the server (${error.status}). Check the failed request in Network.`
+            : "Could not load access data. Check the failed request in Network."}
+      </Alert>}
     </Container>
 
     {!isLoading && !error && <>
