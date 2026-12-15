@@ -5,6 +5,7 @@ import { Alert, Badge, Button, Checkbox, Container, Drawer, FocusModal, IconButt
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
 import { RbacUsersPanel } from "../../../components/rbac-users-panel"
+import { permissionAreaForResource, permissionAreas } from "../../../lib/rbac-permission-areas"
 
 type Permission = { id: string; code: string; resource: string; action: string; description: string | null }
 type Role = { id: string; name: string; slug: string; is_active: boolean; permissions: { permission_id: string; permission: Permission }[] }
@@ -43,12 +44,20 @@ function groupPermissions(permissions: Permission[]): [string, Permission[]][] {
   return [...grouped.entries()].sort(([left], [right]) => left.localeCompare(right))
 }
 
+function permissionSections(groups: [string, Permission[]][]) {
+  return permissionAreas.map((area) => ({
+    ...area,
+    groups: groups.filter(([resource]) => permissionAreaForResource(resource) === area.id),
+  })).filter((area) => area.groups.length > 0)
+}
+
 function PermissionChecks({ permissions, selected, onChange }: { permissions: Permission[]; selected: string[]; onChange: (ids: string[]) => void }) {
   const [filter, setFilter] = useState("")
   const [expanded, setExpanded] = useState<string[]>([])
   const term = filter.trim().toLowerCase()
   const groups = groupPermissions(permissions)
     .filter(([resource, items]) => resource.toLowerCase().includes(term) || items.some((item) => item.code.toLowerCase().includes(term)))
+  const sections = permissionSections(groups)
 
   function toggleGroup(items: Permission[], checked: boolean) {
     const next = new Set(selected)
@@ -62,8 +71,13 @@ function PermissionChecks({ permissions, selected, onChange }: { permissions: Pe
   return <div className="flex flex-col gap-3">
     <Input aria-label="Search permissions" placeholder="Search resources or actions" value={filter} onChange={(event) => setFilter(event.target.value)} />
     <Text size="small" className="text-ui-fg-subtle">{selected.length} of {permissions.length} permissions selected · {groups.length} groups shown</Text>
-    <div className="grid items-start gap-2 sm:grid-cols-2">
-      {groups.map(([resource, items]) => {
+    {sections.map((section) => <section key={section.id} className="flex flex-col gap-2" aria-label={section.title}>
+      <div>
+        <Text size="small" leading="compact" weight="plus">{section.title}</Text>
+        <Text size="small" leading="compact" className="text-ui-fg-subtle">{section.description}</Text>
+      </div>
+      <div className="grid items-start gap-2 sm:grid-cols-2">
+      {section.groups.map(([resource, items]) => {
         const selectedCount = items.filter((item) => selected.includes(item.id)).length
         const isExpanded = expanded.includes(resource)
         return <div key={resource} className="rounded-md border border-ui-border-base bg-ui-bg-base">
@@ -88,7 +102,8 @@ function PermissionChecks({ permissions, selected, onChange }: { permissions: Pe
           </div>}
         </div>
       })}
-    </div>
+      </div>
+    </section>)}
     {!groups.length && <Text size="small" className="text-ui-fg-subtle">No matching permissions.</Text>}
   </div>
 }
@@ -99,17 +114,25 @@ function PermissionCatalog({ permissions }: { permissions: Permission[] }) {
   const groups = groupPermissions(permissions)
     .map(([resource, items]) => [resource, items.filter((item) => item.code.toLowerCase().includes(term))] as const)
     .filter(([, items]) => items.length > 0)
+  const sections = permissionSections(groups.map(([resource, items]) => [resource, items] as [string, Permission[]]))
 
   return <div className="flex flex-col gap-4">
     <Input aria-label="Search available permissions" placeholder="Search resource or action" value={filter} onChange={(event) => setFilter(event.target.value)} />
     <Text size="small" className="text-ui-fg-subtle">{groups.length} of {groupPermissions(permissions).length} resources shown</Text>
-    <div className="divide-y divide-ui-border-base rounded-md border border-ui-border-base">
-      {groups.map(([resource, items]) => <div key={resource} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+    <Text size="small" className="text-ui-fg-subtle">The Dashboard home has no separate permission. These permissions control pages and actions inside Admin.</Text>
+    {sections.map((section) => <section key={section.id} className="flex flex-col gap-2" aria-label={section.title}>
+      <div>
+        <Text size="small" leading="compact" weight="plus">{section.title}</Text>
+        <Text size="small" leading="compact" className="text-ui-fg-subtle">{section.description}</Text>
+      </div>
+      <div className="divide-y divide-ui-border-base rounded-md border border-ui-border-base">
+      {section.groups.map(([resource, items]) => <div key={resource} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
         <Text size="small" weight="plus" className="min-w-0 break-words">{resource}</Text>
         <div className="flex flex-wrap gap-1.5">{items.map((item) => <Badge key={item.id} color="grey" title={item.code}>{item.action}</Badge>)}</div>
       </div>)}
-      {!groups.length && <Text size="small" className="block px-4 py-5 text-ui-fg-subtle">No matching permissions.</Text>}
-    </div>
+      </div>
+    </section>)}
+    {!groups.length && <Text size="small" className="text-ui-fg-subtle">No matching permissions.</Text>}
   </div>
 }
 
