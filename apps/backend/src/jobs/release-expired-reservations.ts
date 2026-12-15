@@ -8,12 +8,14 @@ export default async function releaseExpiredReservations(container: MedusaContai
   const logger = container.resolve(ContainerRegistrationKeys.LOGGER)
   const service = container.resolve(MAXX_MODULE)
   const now = Date.now()
-  const pageSize = 500
-  for (let skip = 0; ; skip += pageSize) {
-    const orders = await service.listMaxxOrders({}, { take: pageSize, skip, order: { id: "ASC" } })
+  const pageSize = 200
+  let lastId: string | undefined
+  for (;;) {
+    const orders = await service.listMaxxOrders(
+      { reservation_expires_at: { $lte: new Date(now) }, payment_status: { $ne: "paid" }, order_status: { $nin: ["cancelled", "expired", "completed"] }, ...(lastId ? { id: { $gt: lastId } } : {}) },
+      { take: pageSize, select: ["id", "display_id"], order: { id: "ASC" } }
+    )
     for (const order of orders) {
-      if (!order.reservation_expires_at || new Date(order.reservation_expires_at).getTime() > now) continue
-      if (order.payment_status === "paid" || ["cancelled", "expired", "completed"].includes(order.order_status)) continue
       await service.updateMaxxOrders({ id: order.id, order_status: "expired", reservation_expires_at: null })
       // The rows are deleted through the same helper the cancel path uses, so a
       // reservation released here is never held twice.
@@ -32,6 +34,7 @@ export default async function releaseExpiredReservations(container: MedusaContai
       logger.info(`Expired MaxX reservation for ${order.display_id}`)
     }
     if (orders.length < pageSize) break
+    lastId = orders[orders.length - 1].id
   }
 }
 

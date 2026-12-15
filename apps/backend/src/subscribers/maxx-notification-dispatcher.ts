@@ -10,17 +10,28 @@ export default async function maxxNotificationDispatcher({ event, container }: S
     logger.info(`MaxX notification hook received ${event.name}; webhook is not configured.`)
     return
   }
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      ...(process.env.MAXX_NOTIFICATION_WEBHOOK_TOKEN ? { authorization: `Bearer ${process.env.MAXX_NOTIFICATION_WEBHOOK_TOKEN}` } : {}),
-    },
-    body: JSON.stringify({ event: event.name, data: event.data, sent_at: new Date().toISOString() }),
-    signal: AbortSignal.timeout(10_000),
-  })
-  if (!response.ok) {
-    logger.warn(`MaxX notification webhook returned HTTP ${response.status} for ${event.name}.`)
+  const body = JSON.stringify({ event: event.name, data: event.data, sent_at: new Date().toISOString() })
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(process.env.MAXX_NOTIFICATION_WEBHOOK_TOKEN ? { authorization: `Bearer ${process.env.MAXX_NOTIFICATION_WEBHOOK_TOKEN}` } : {}),
+        },
+        body,
+        signal: AbortSignal.timeout(10_000),
+      })
+      if (response.ok) return
+      if (response.status !== 429 && response.status < 500) {
+        logger.warn(`MaxX notification webhook returned HTTP ${response.status} for ${event.name}.`)
+        return
+      }
+      logger.warn(`MaxX notification webhook returned retryable HTTP ${response.status} for ${event.name}.`)
+    } catch (error) {
+      logger.warn(`MaxX notification webhook request failed for ${event.name}: ${String(error)}`)
+    }
+    if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)))
   }
 }
 

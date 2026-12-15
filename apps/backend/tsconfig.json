@@ -20,7 +20,8 @@
     "strictNullChecks": true
   },
   "ts-node": {
-    "swc": true
+    "swc": false,
+    "transpileOnly": true
   },
   "include": [
     "**/*",

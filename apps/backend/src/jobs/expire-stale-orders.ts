@@ -12,35 +12,36 @@ export default async function expireStaleOrders(container: MedusaContainer) {
   // which compared false and expired every matching order on the first run.
   const { orderConfirmationExpiryHours: confirmationHours, orderPaymentExpiryHours: paymentHours } =
     readMaxxRuntimeConfig()
-  const pageSize = 500
-  for (let skip = 0; ; skip += pageSize) {
-    const orders = await service.listMaxxOrders({}, { take: pageSize, skip, order: { id: "ASC" } })
-    for (const order of orders) {
-      const threshold = order.order_status === "awaiting_customer_confirmation"
-        ? confirmationHours
-        : order.order_status === "awaiting_payment" ? paymentHours : null
-      if (threshold === null || order.payment_status === "paid") continue
-      const created = new Date(order.created_at).getTime()
-      if (!Number.isFinite(created) || now - created < threshold * 60 * 60 * 1000) continue
-      await service.updateMaxxOrders({ id: order.id, order_status: "expired", reservation_expires_at: null })
-      // An expired order no longer holds stock; the release job would otherwise
-      // pick up the same rows ten minutes later.
-      const released = await releaseOrderStockReservations(container, order.id)
-      await service.createMaxxAuditEvents({
-        entity_type: "maxx_order",
-        entity_id: order.id,
-        action: "order.expired",
-        actor_id: null,
-        metadata: {
-          previous_status: order.order_status,
-          reason: "expiry_threshold_exceeded",
-          released_reservations: released.released,
-          occurred_at: new Date().toISOString(),
-        },
-      })
-      logger.info(`Expired stale MaxX order ${order.display_id}`)
+  const pageSize = 200
+  for (const [status, hours] of [["awaiting_customer_confirmation", confirmationHours], ["awaiting_payment", paymentHours]] as const) {
+    let lastId: string | undefined
+    for (;;) {
+      const orders = await service.listMaxxOrders(
+        { order_status: status, payment_status: { $ne: "paid" }, created_at: { $lte: new Date(now - hours * 60 * 60 * 1000) }, ...(lastId ? { id: { $gt: lastId } } : {}) },
+        { take: pageSize, select: ["id", "display_id", "order_status"], order: { id: "ASC" } }
+      )
+      for (const order of orders) {
+        await service.updateMaxxOrders({ id: order.id, order_status: "expired", reservation_expires_at: null })
+        // An expired order no longer holds stock; the release job would otherwise
+        // pick up the same rows ten minutes later.
+        const released = await releaseOrderStockReservations(container, order.id)
+        await service.createMaxxAuditEvents({
+          entity_type: "maxx_order",
+          entity_id: order.id,
+          action: "order.expired",
+          actor_id: null,
+          metadata: {
+            previous_status: order.order_status,
+            reason: "expiry_threshold_exceeded",
+            released_reservations: released.released,
+            occurred_at: new Date().toISOString(),
+          },
+        })
+        logger.info(`Expired stale MaxX order ${order.display_id}`)
+      }
+      if (orders.length < pageSize) break
+      lastId = orders[orders.length - 1].id
     }
-    if (orders.length < pageSize) break
   }
 }
 

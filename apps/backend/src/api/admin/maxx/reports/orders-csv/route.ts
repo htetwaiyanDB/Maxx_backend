@@ -9,6 +9,18 @@ function csv(value: unknown) {
   return `"${text.replace(/"/g, '""')}"`
 }
 
+function waitForDrain(res: MedusaResponse): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      res.off("drain", finish)
+      res.off("close", finish)
+      resolve()
+    }
+    res.once("drain", finish)
+    res.once("close", finish)
+  })
+}
+
 /**
  * CSV export of the staff order list. It accepts the same filters as
  * `GET /admin/maxx/orders`, so exporting what the dashboard shows is one URL: a
@@ -22,22 +34,22 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!parsed.ok) return res.status(400).json({ code: parsed.code })
 
   const service = req.scope.resolve(MAXX_MODULE)
-  const lines = [
-    ["order_id", "created_at", "order_status", "payment_status", "delivery_status", "customer_name", "phone_number", "region", "township", "subtotal_mmk", "discount_mmk", "delivery_fee_mmk", "total_mmk"].join(","),
-  ]
+  res.setHeader("content-type", "text/csv; charset=utf-8")
+  res.setHeader("content-disposition", "attachment; filename=maxx-orders.csv")
+  res.write(`\uFEFF${["order_id", "created_at", "order_status", "payment_status", "delivery_status", "customer_name", "phone_number", "region", "township", "subtotal_mmk", "discount_mmk", "delivery_fee_mmk", "total_mmk"].join(",")}\r\n`)
 
   for (let skip = 0; ; skip += parsed.query.take) {
     const orders = await service.listMaxxOrders(
       parsed.query.filter as Parameters<typeof service.listMaxxOrders>[0],
       { take: parsed.query.take, skip, order: parsed.query.order }
     )
-    lines.push(
-      ...orders.map((order) => [order.display_id, order.created_at, order.order_status, order.payment_status, order.delivery_status, order.customer_name, order.phone_number, order.region, order.township, order.subtotal_mmk, order.discount_mmk, order.delivery_fee_mmk, order.total_mmk].map(csv).join(","))
-    )
+    for (const order of orders) {
+      if (res.destroyed) return
+      const line = [order.display_id, order.created_at, order.order_status, order.payment_status, order.delivery_status, order.customer_name, order.phone_number, order.region, order.township, order.subtotal_mmk, order.discount_mmk, order.delivery_fee_mmk, order.total_mmk].map(csv).join(",")
+      if (!res.write(`${line}\r\n`)) await waitForDrain(res)
+    }
     if (orders.length < parsed.query.take) break
   }
 
-  res.setHeader("content-type", "text/csv; charset=utf-8")
-  res.setHeader("content-disposition", "attachment; filename=maxx-orders.csv")
-  res.send(`\uFEFF${lines.join("\r\n")}`)
+  res.end()
 }

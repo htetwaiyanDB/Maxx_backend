@@ -17,6 +17,15 @@ systemd unit `maxx-backend`, and is reachable as `https://apimedusa.winterarc.as
 Nginx terminates TLS and proxies to Node; `/static/` is served straight from
 disk.
 
+The current 1 GB VPS runs one `WORKER_MODE=shared` process. For a larger host,
+run separate server and worker processes against the same PostgreSQL and Redis
+instances: set `WORKER_MODE=server` on the API service and `WORKER_MODE=worker`
+plus `ADMIN_DISABLED=true` on the worker. Set `REDIS_URL` on both before splitting;
+checkout locks, workflows and events then use Redis across processes. Keep the
+sum of their `DB_POOL_MAX` values within PostgreSQL's connection budget. The
+deployment runs `medusa build`, `medusa db:migrate`, then restarts the service;
+do not run migrations separately in each process.
+
 ## DNS records (Cloudflare)
 
 Add these in the `winterarc.asia` zone. The record **must stay DNS-only (grey

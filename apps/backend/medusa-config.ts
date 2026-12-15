@@ -11,6 +11,15 @@ loadEnv(process.env.NODE_ENV || 'development', process.cwd())
 assertMaxxRuntimeConfig()
 
 const staticFilesUrl = resolveStaticFilesUrl(process.env)
+// The local template includes REDIS_URL even when no Redis service is running.
+// Opt in during development; production always uses the configured Redis URL.
+const redisUrl = (process.env.NODE_ENV === "production" || process.env.REDIS_ENABLED === "true")
+  ? process.env.REDIS_URL?.trim()
+  : undefined
+const workerMode = ["shared", "server", "worker"].includes(process.env.WORKER_MODE ?? "")
+  ? process.env.WORKER_MODE as "shared" | "server" | "worker"
+  : "shared"
+const poolMax = Number(process.env.DB_POOL_MAX)
 
 // A loopback prefix means every exported CSV and every uploaded image is linked
 // by an address that only exists on this machine, which the admin then opens in
@@ -44,6 +53,9 @@ const emailNotificationModule = process.env.SENDGRID_API_KEY && process.env.SEND
 module.exports = defineConfig({
   projectConfig: {
     databaseUrl: process.env.DATABASE_URL,
+    databaseDriverOptions: { pool: { min: 0, max: Number.isInteger(poolMax) && poolMax > 0 ? poolMax : 5 } },
+    ...(redisUrl ? { redisUrl } : {}),
+    workerMode,
     http: {
       storeCors: process.env.STORE_CORS!,
       adminCors: process.env.ADMIN_CORS!,
@@ -56,14 +68,22 @@ module.exports = defineConfig({
     },
   },
   featureFlags: {
+    caching: Boolean(redisUrl),
     // Configurable admin tables (column visibility/order, saved views). The
     // Order list columns defined below are only rendered when this is enabled.
     view_configurations: true,
   },
   admin: {
+    disable: workerMode === "worker" || process.env.ADMIN_DISABLED === "true",
     vite: adminBrandingViteConfig,
   },
   modules: [
+    ...(redisUrl ? [
+      { resolve: "@medusajs/medusa/event-bus-redis", options: { redisUrl, jobOptions: { removeOnComplete: { age: 3600 } } } },
+      { resolve: "@medusajs/medusa/workflow-engine-redis", options: { redis: { redisUrl } } },
+      { resolve: "@medusajs/medusa/caching", options: { providers: [{ resolve: "@medusajs/medusa/caching-redis", id: "caching-redis", is_default: true, options: { redisUrl, prefix: "maxx:cache:", ttl: 300 } }] } },
+      { resolve: "@medusajs/medusa/locking", options: { providers: [{ resolve: "@medusajs/medusa/locking-redis", id: "locking-redis", is_default: true, options: { redisUrl, namespace: "maxx:lock:" } }] } },
+    ] : []),
     ...emailNotificationModule,
     // Uploads and product exports are linked to by absolute URLs that the file
     // provider bakes from `backend_url` and the admin renders as-is. Medusa's

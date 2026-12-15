@@ -316,7 +316,7 @@ if [ "$PREBUILT" = 1 ]; then
   rmdir "$INCOMING_DIR" 2>/dev/null || true
 else
   log "Building the backend (a few minutes on this server)"
-  if ! ( cd "$BACKEND_DIR" && NODE_OPTIONS="--max-old-space-size=$BUILD_HEAP_MB" \
+  if ! ( cd "$BACKEND_DIR" && NODE_ENV=production NODE_OPTIONS="--max-old-space-size=$BUILD_HEAP_MB" \
          "${LOW_PRIORITY[@]}" "$(medusa_bin)" build ); then
     restore_previous_build
     die "the backend build failed - the previous build is running again"
@@ -326,7 +326,7 @@ fi
 prepare_runtime
 
 log "Running database migrations"
-if ! ( cd "$BACKEND_DIR" && "${LOW_PRIORITY[@]}" "$(medusa_bin)" db:migrate ); then
+if ! ( cd "$BACKEND_DIR" && NODE_ENV=production "${LOW_PRIORITY[@]}" "$(medusa_bin)" db:migrate ); then
   restore_previous_build
   die "db:migrate failed - the previous build is running again"
 fi
