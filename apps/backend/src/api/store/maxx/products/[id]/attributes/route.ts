@@ -9,9 +9,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!keyChannels.length) return res.status(400).json({ code: "SALES_CHANNEL_REQUIRED" })
   const channel = typeof req.query.sales_channel_id === "string" ? req.query.sales_channel_id.trim() : ""
   if (channel && !keyChannels.includes(channel)) return res.status(400).json({ code: "INVALID_SALES_CHANNEL" })
-  if (!channel && keyChannels.length !== 1) {
-    return res.status(400).json({ code: "SALES_CHANNEL_SELECTION_REQUIRED" })
-  }
   const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
   const { data } = await query.graph({
     entity: "product",
@@ -19,14 +16,14 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     filters: { id: productId, status: "published" },
   })
   if (!data.length || !(data[0] as { sales_channels?: Array<{ id: string }> }).sales_channels
-    ?.some((salesChannel) => salesChannel.id === (channel || keyChannels[0]))) {
+    ?.some((salesChannel) => (channel ? [channel] : keyChannels).includes(salesChannel.id))) {
     return res.status(404).json({ code: "PRODUCT_NOT_FOUND" })
   }
 
   const maxx = req.scope.resolve(MAXX_MODULE)
   const [definitions, values] = await Promise.all([
-    maxx.listProductAttributeDefinitions({ is_visible: true }),
-    maxx.listProductAttributeValues({ product_id: productId }),
+    maxx.listProductAttributeDefinitions({ is_visible: true }, { take: 100 }),
+    maxx.listProductAttributeValues({ product_id: productId }, { take: 100 }),
   ])
   const byDefinition = new Map(values.map((value) => [value.definition_id, value]))
   res.json({

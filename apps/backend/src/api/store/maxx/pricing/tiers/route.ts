@@ -6,10 +6,14 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!variantId) return res.status(400).json({ code: "VARIANT_ID_REQUIRED" })
 
   const maxx = req.scope.resolve(MAXX_MODULE)
-  const tiers = await maxx.listQuantityPriceTiers({ variant_id: variantId, is_active: true })
+  const tierPricingEnabled = process.env.MAXX_APPLY_TIER_PRICING === "true"
+  const tiers = tierPricingEnabled
+    ? await maxx.listQuantityPriceTiers({ variant_id: variantId, is_active: true }, { take: 100 })
+    : []
   res.json({
     variant_id: variantId,
     currency_code: "mmk",
+    tier_pricing_enabled: tierPricingEnabled,
     tiers: tiers.map((tier) => ({
       min_qty: Number(tier.min_qty),
       max_qty: tier.max_qty == null ? null : Number(tier.max_qty),

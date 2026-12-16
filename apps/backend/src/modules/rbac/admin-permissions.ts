@@ -17,7 +17,17 @@ export const coreAdminResources = [
 
 export const maxxAdminResources = [
   "after-sales", "compatibilities", "motorcycle-brands", "motorcycle-models",
-  "orders", "products", "reports",
+  "orders", "products", "reports", "vouchers", "quantity-price-tiers",
+  "product-attributes",
+  "site-content",
+  "transport-gates",
+] as const
+
+export const maxxOrderActionPermissions = [
+  { code: "maxx-payment:verify", resource: "maxx-payment", action: "verify" },
+  { code: "maxx-order:edit", resource: "maxx-order", action: "edit" },
+  { code: "maxx-order:dispatch", resource: "maxx-order", action: "dispatch" },
+  { code: "maxx-refund:resolve", resource: "maxx-refund", action: "resolve" },
 ] as const
 
 const coreResourceSet = new Set<string>(coreAdminResources)
@@ -45,6 +55,14 @@ export function adminPermissionForRequest(path: string, method: string): string 
   if (segments[1] === "maxx") {
     const resource = segments[2]
     if (!resource || !maxxResourceSet.has(resource)) return "rbac:manage"
+    if (resource === "orders" && method !== "GET" && method !== "HEAD") {
+      const action = segments[4]
+      if (action === "verify-payment") return "maxx-payment:verify"
+      if (action === "dispatch" || action === "fulfillment-stage" || action === "delivery-status") return "maxx-order:dispatch"
+      if (action === "resolve-refund") return "maxx-refund:resolve"
+      return "maxx-order:edit"
+    }
+    if (resource === "after-sales" && segments[4] === "resolve" && method !== "GET") return "maxx-refund:resolve"
     return `${resource}:${method === "GET" || method === "HEAD" ? "read" : "write"}`
   }
   const resource = segments[1]
@@ -53,8 +71,9 @@ export function adminPermissionForRequest(path: string, method: string): string 
 }
 
 export const adminFeaturePermissions = [
-  ...new Set([...coreAdminResources, ...maxxAdminResources]),
-].flatMap((resource) => [
+  ...[...new Set([...coreAdminResources, ...maxxAdminResources])].flatMap((resource) => [
   { code: `${resource}:read`, resource, action: "read" },
   { code: `${resource}:write`, resource, action: "write" },
-])
+  ]),
+  ...maxxOrderActionPermissions,
+]

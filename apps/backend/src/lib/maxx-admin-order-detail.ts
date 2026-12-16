@@ -249,6 +249,7 @@ export type MaxxStaffOrderDetail = {
   customer_id: string | null
   customer_name: string
   phone_number: string
+  assigned_staff_id: string | null
   region: string
   township: string
   delivery_preference: string
@@ -294,6 +295,7 @@ export function toStaffOrderDetail(order: JsonRecord): MaxxStaffOrderDetail {
     customer_id: firstText(order.customer_id),
     customer_name: asText(order.customer_name),
     phone_number: asText(order.phone_number),
+    assigned_staff_id: firstText(order.assigned_staff_id),
     region: asText(order.region),
     township: asText(order.township),
     delivery_preference: asText(order.delivery_preference),

@@ -5,11 +5,15 @@ const dashboardResources = new Set([
   "customer-groups", "customers", "draft-orders", "exchanges", "fulfillments",
   "inventory-items", "motorcycle-brands", "motorcycle-models", "order-changes",
   "order-edits", "orders", "payment-collections", "payments", "price-lists",
+  "maxx-order", "maxx-payment", "maxx-refund", "vouchers", "quantity-price-tiers",
+  "product-attributes",
+  "transport-gates",
   "product-categories", "product-options", "product-variants", "products",
   "promotions", "reports", "reservations", "returns",
 ])
 
 const settingsResources = new Set([
+  "site-content",
   "api-keys", "audit-logs", "currencies", "fulfillment-providers",
   "fulfillment-sets", "locales", "modules", "notifications", "plugins",
   "price-preferences", "product-tags", "product-types", "property-labels",

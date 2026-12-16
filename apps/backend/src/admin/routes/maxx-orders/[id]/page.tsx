@@ -52,6 +52,7 @@ import {
 import type { MaxxOrderDetail, MaxxStaffAction } from "../../../lib/maxx-order-types"
 import { useCustomRbacAccess } from "../../../lib/use-custom-rbac-access"
 import { MaxxOrderActionModal } from "./action-form"
+import { MaxxOrderAssignment } from "../../../components/maxx-order-assignment"
 
 /**
  * MaxX order detail: the screen the staff action routes were written for.
@@ -88,6 +89,18 @@ const ACTION_GROUPS: { label: string; actions: MaxxStaffAction[] }[] = [
   { label: "Order", actions: ["cancel"] },
 ]
 
+const ACTION_PERMISSION: Record<MaxxStaffAction, "edit" | "payment" | "dispatch" | "refund"> = {
+  confirm_details: "edit",
+  verify_payment: "payment",
+  submit_payment_proof: "edit",
+  stage_preparing: "dispatch",
+  stage_packed: "dispatch",
+  dispatch: "dispatch",
+  update_delivery: "dispatch",
+  resolve_refund: "refund",
+  cancel: "edit",
+}
+
 /**
  * The steps of a sale, in the order they run. The first one the API still allows
  * is the summary card's footer button; the rest are in the header menu.
@@ -101,8 +114,8 @@ const NEXT_STEP_ACTIONS: MaxxStaffAction[] = [
   "update_delivery",
 ]
 
-function nextStepAction(order: MaxxOrderDetail): MaxxStaffAction | null {
-  return NEXT_STEP_ACTIONS.find((action) => order.allowed_actions[action]?.allowed) ?? null
+function nextStepAction(order: MaxxOrderDetail, access: Record<string, boolean>): MaxxStaffAction | null {
+  return NEXT_STEP_ACTIONS.find((action) => access[ACTION_PERMISSION[action]] && order.allowed_actions[action]?.allowed) ?? null
 }
 
 const ACTION_ICONS: Record<MaxxStaffAction, ReactNode> = {
@@ -119,9 +132,11 @@ const ACTION_ICONS: Record<MaxxStaffAction, ReactNode> = {
 
 function OrderActionMenu({
   order,
+  access,
   onPick,
 }: {
   order: MaxxOrderDetail
+  access: Record<string, boolean>
   onPick: (action: MaxxStaffAction) => void
 }) {
   return (
@@ -148,7 +163,7 @@ function OrderActionMenu({
               return (
                 <DropdownMenu.Item
                   key={action}
-                  disabled={!state.allowed}
+                  disabled={!state.allowed || !access[ACTION_PERMISSION[action]]}
                   onSelect={() => onPick(action)}
                   className="gap-x-2"
                 >
@@ -171,7 +186,12 @@ function OrderActionMenu({
 
 
 const MaxxOrderDetailPage = () => {
-  const canWrite = useCustomRbacAccess("orders:write")
+  const canEdit = useCustomRbacAccess("maxx-order:edit")
+  const canVerifyPayment = useCustomRbacAccess("maxx-payment:verify")
+  const canDispatch = useCustomRbacAccess("maxx-order:dispatch")
+  const canResolveRefund = useCustomRbacAccess("maxx-refund:resolve")
+  const access = { edit: canEdit, payment: canVerifyPayment, dispatch: canDispatch, refund: canResolveRefund }
+  const canWrite = Object.values(access).some(Boolean)
   const { id = "" } = useParams<{ id: string }>()
   const [activeAction, setActiveAction] = useState<MaxxStaffAction | null>(null)
 
@@ -215,7 +235,7 @@ const MaxxOrderDetailPage = () => {
 
   const { order, timeline, options, payment_methods, payment_methods_error } = data
   const orderNumber = order.display_id || order.id
-  const nextAction = nextStepAction(order)
+  const nextAction = nextStepAction(order, access)
 
   return (
     <div className="flex flex-col gap-y-3">
@@ -248,7 +268,7 @@ const MaxxOrderDetailPage = () => {
                 <ArrowPath className={isFetching ? "animate-spin" : undefined} />
               </IconButton>
             </Tooltip>
-            {canWrite && <OrderActionMenu order={order} onPick={setActiveAction} />}
+            {canWrite && <OrderActionMenu order={order} access={access} onPick={setActiveAction} />}
           </div>
         </div>
       </Container>
@@ -276,6 +296,7 @@ const MaxxOrderDetailPage = () => {
         </div>
         <div className="flex w-full flex-col gap-y-3">
           <CustomerSection order={order} />
+          <MaxxOrderAssignment orderId={order.id} assignedStaffId={order.assigned_staff_id} canEdit={canEdit} onSaved={() => void refetch()} />
           <PaymentProofSection order={order} />
           <ActivitySection timeline={timeline} />
         </div>

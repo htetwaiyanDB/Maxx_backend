@@ -13,7 +13,10 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
 
   const maxx = req.scope.resolve(MAXX_MODULE)
-  const tiers = await maxx.listQuantityPriceTiers({ variant_id: variantId, is_active: true })
+  const tierPricingEnabled = process.env.MAXX_APPLY_TIER_PRICING === "true"
+  const tiers = tierPricingEnabled
+    ? await maxx.listQuantityPriceTiers({ variant_id: variantId, is_active: true }, { take: 100 })
+    : []
   const matchedTier = [...tiers]
     .filter((tier: { min_qty: number; max_qty?: number | null }) =>
       tier.min_qty <= quantity && (tier.max_qty == null || tier.max_qty >= quantity)
@@ -24,6 +27,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     variant_id: variantId,
     quantity,
     currency_code: "mmk",
+    tier_pricing_enabled: tierPricingEnabled,
     tier_applied: Boolean(matchedTier),
     unit_price_mmk: matchedTier ? Number(matchedTier.tier_price_mmk) : null,
     tier: matchedTier ?? null,

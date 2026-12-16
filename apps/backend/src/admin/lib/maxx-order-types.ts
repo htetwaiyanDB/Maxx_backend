@@ -37,6 +37,7 @@ export type MaxxOrderDetail = {
   customer_id: string | null
   customer_name: string
   phone_number: string
+  assigned_staff_id: string | null
   region: string
   township: string
   delivery_preference: string

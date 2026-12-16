@@ -11,6 +11,9 @@ import OtpChallenge from "./models/otp-challenge"
 import MaxxOrder from "./models/maxx-order"
 import MaxxAuditEvent from "./models/maxx-audit-event"
 import AfterSalesCase from "./models/after-sales-case"
+import WishlistItem from "./models/wishlist-item"
+import SiteContent from "./models/site-content"
+import TransportGate from "./models/transport-gate"
 
 class MaxxModuleService extends MedusaService({
   MotorcycleBrand,
@@ -24,6 +27,9 @@ class MaxxModuleService extends MedusaService({
   MaxxOrder,
   MaxxAuditEvent,
   AfterSalesCase,
+  WishlistItem,
+  SiteContent,
+  TransportGate,
 }) {
   async normalizePhone(phone: string): Promise<string> {
     const normalized = phone.replace(/[\s()-]/g, "")

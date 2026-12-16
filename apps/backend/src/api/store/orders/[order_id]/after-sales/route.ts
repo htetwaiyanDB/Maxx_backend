@@ -5,6 +5,34 @@ import { createMaxxAfterSalesCaseWorkflow } from "../../../../../workflows/maxx/
 
 const caseTypes = ["wrong_item", "damaged_item", "missing_item", "undelivered", "return_request"]
 
+export async function GET(req: MedusaRequest, res: MedusaResponse) {
+  const auth = getAuthContext(req)
+  if (auth?.actor_type !== "customer" || !auth.actor_id) return res.status(401).json({ code: "CUSTOMER_AUTH_REQUIRED" })
+  const limit = Number(req.query.limit ?? 30)
+  const offset = Number(req.query.offset ?? 0)
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0) {
+    return res.status(400).json({ code: "INVALID_PAGINATION" })
+  }
+  const service = req.scope.resolve(MAXX_MODULE)
+  const [order] = await service.listMaxxOrders({ id: req.params.order_id, customer_id: auth.actor_id }, { take: 1, select: ["id"] })
+  if (!order) return res.status(404).json({ code: "ORDER_NOT_FOUND" })
+  const [cases, count] = await service.listAndCountAfterSalesCases(
+    { order_id: order.id, customer_id: auth.actor_id },
+    { take: limit, skip: offset, order: { created_at: "DESC" } }
+  )
+  res.json({ cases: cases.map((entry) => ({
+    id: entry.id,
+    case_type: entry.case_type,
+    status: entry.status,
+    notes: entry.notes,
+    created_at: entry.created_at,
+    resolution: entry.resolution && typeof entry.resolution === "object"
+      ? { decision: (entry.resolution as Record<string, unknown>).decision,
+        note: (entry.resolution as Record<string, unknown>).note }
+      : null,
+  })), count, limit, offset })
+}
+
 export async function POST(req: MedusaRequest, res: MedusaResponse) {
   const auth = getAuthContext(req)
   if (auth?.actor_type !== "customer" || !auth.actor_id) return res.status(401).json({ code: "CUSTOMER_AUTH_REQUIRED" })

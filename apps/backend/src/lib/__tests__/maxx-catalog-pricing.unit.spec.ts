@@ -33,7 +33,8 @@ describe("MaxX catalog MMK pricing", () => {
         const pricing = context.variants.calculated_price
         if (!pricing.currency_code) throw new Error("Method calculatePrices requires currency_code in the pricing context")
         if (pricing.region_id !== REGION_ID) return { data: [pricedProduct(HELMET_ID, null)] }
-        return { data: [pricedProduct(HELMET_ID, 119000, 139000)] }
+        const product = pricedProduct(HELMET_ID, null)
+        return { data: [{ ...product, variants: [{ ...product.variants[0], price_set: { id: "pset_helmet" } }] }] }
       }
       throw new Error(`Unexpected entity: ${entity}`)
     })
@@ -42,7 +43,9 @@ describe("MaxX catalog MMK pricing", () => {
       listMotorcycleModels: async () => [],
       listProductCompatibilities: async () => [],
     }
-    const scope = { resolve: (key: string) => key === "maxx" ? maxx : { graph } }
+    const calculatePrices = jest.fn(async () => [{ id: "pset_helmet", calculated_amount: 119000,
+      original_amount: 139000, currency_code: "mmk" }])
+    const scope = { resolve: (key: string) => key === "maxx" ? maxx : key === "pricing" ? { calculatePrices } : { graph } }
     const { products } = await finderData(scope, [CHANNEL_ID], REGION_ID)
     const result = filterCatalog({ products, brands: [], models: [], fitments: [], query })
     const detailPrice = 119000
@@ -54,6 +57,12 @@ describe("MaxX catalog MMK pricing", () => {
     expect(result.products[0].price_status).toBe("priced")
     expect(graph.mock.calls.find(([input]) => input.entity === "product")?.[0].context
       .variants.calculated_price).toMatchObject({ currency_code: "mmk", region_id: REGION_ID })
+    const productQuery = graph.mock.calls.find(([input]) => input.entity === "product")?.[0]
+    expect(productQuery.fields).toContain("variants.calculated_price")
+    expect(productQuery.fields).toContain("variants.price_set.id")
+    expect(productQuery.fields).not.toContain("variants.calculated_price.calculated_amount")
+    expect(calculatePrices).toHaveBeenCalledWith({ id: ["pset_helmet"] },
+      { context: expect.objectContaining({ currency_code: "mmk", region_id: REGION_ID }) })
   })
 
   it("selects the storefront's MMK region by default and rejects a non-MMK region", async () => {
@@ -65,6 +74,32 @@ describe("MaxX catalog MMK pricing", () => {
     })
     await expect(resolveMaxxCatalogPricingContext({ graph }, "reg_eur"))
       .rejects.toThrow("INVALID_MMK_REGION")
+  })
+
+  it("filters and sorts prices recovered from the Pricing module", async () => {
+    const priced = (id: string, setId: string) => {
+      const product = pricedProduct(id, null)
+      return { ...product, variants: [{ ...product.variants[0], price_set: { id: setId } }] }
+    }
+    const graph = jest.fn(async ({ entity }: any) => entity === "region"
+      ? { data: [{ id: REGION_ID, currency_code: "mmk" }] }
+      : { data: [priced("expensive", "set_expensive"), priced("cheap", "set_cheap")] })
+    const calculatePrices = jest.fn(async () => [
+      { id: "set_expensive", calculated_amount: 120000, original_amount: 120000 },
+      { id: "set_cheap", calculated_amount: 25000, original_amount: 25000 },
+    ])
+    const maxx = { listMotorcycleBrands: async () => [], listMotorcycleModels: async () => [],
+      listProductCompatibilities: async () => [] }
+    const scope = { resolve: (key: string) => key === "maxx" ? maxx : key === "pricing" ? { calculatePrices } : { graph } }
+    const { products } = await finderData(scope, [CHANNEL_ID], REGION_ID)
+    const base = { products, brands: [], models: [], fitments: [] }
+    expect(filterCatalog({ ...base, query: { ...query, sort: "price_asc" } }).products.map((product) => product.id))
+      .toEqual(["cheap", "expensive"])
+    expect(filterCatalog({ ...base, query: { ...query, sort: "price_desc" } }).products.map((product) => product.id))
+      .toEqual(["expensive", "cheap"])
+    expect(filterCatalog({ ...base, query: { ...query, min_price: 100000 } }).products.map((product) => product.id))
+      .toEqual(["expensive"])
+    expect(products[0].variants?.[0]).not.toHaveProperty("price_set")
   })
 
   it("requires an explicit region when MMK pricing is ambiguous", async () => {

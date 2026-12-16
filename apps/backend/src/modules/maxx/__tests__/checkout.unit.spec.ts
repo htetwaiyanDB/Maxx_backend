@@ -12,6 +12,22 @@ import {
   selectQuantityTier,
   toPublicOrder,
 } from "../checkout"
+import { assertCheckoutReplayOwner } from "../../../workflows/maxx/create-order"
+
+describe("checkout idempotency replay", () => {
+  const order = { customer_id: "cus_owner", metadata: { cart_id: "cart_original" } }
+
+  it("allows a retry for the same customer and cart", () => {
+    expect(() => assertCheckoutReplayOwner(order, "cus_owner", "cart_original")).not.toThrow()
+  })
+
+  it("rejects reuse of the key by another customer or another cart", () => {
+    expect(() => assertCheckoutReplayOwner(order, "cus_other", "cart_original"))
+      .toThrow("MAXX_IDEMPOTENCY_KEY_CONFLICT")
+    expect(() => assertCheckoutReplayOwner(order, "cus_owner", "cart_other"))
+      .toThrow("MAXX_IDEMPOTENCY_KEY_CONFLICT")
+  })
+})
 
 describe("assertIdempotencyKey", () => {
   it("accepts a key the client can repeat on retry", () => {

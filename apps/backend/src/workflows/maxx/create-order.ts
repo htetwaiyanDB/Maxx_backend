@@ -44,6 +44,7 @@ export type CreateMaxxOrderInput = {
   region: unknown
   township: unknown
   delivery_preference: unknown
+  transport_gate_id?: unknown
   voucher_code?: unknown
   note?: unknown
 }
@@ -65,6 +66,7 @@ export type PreparedMaxxCheckout = {
   cart_metadata: Record<string, unknown>
   reservation_expires_at: string | null
   reservation_enabled: boolean
+  transport_gate: { id: string; company_name: string; gate_name: string } | null
 }
 
 export type PrepareMaxxCheckoutResult = {
@@ -95,6 +97,14 @@ export type MaxxOrderWorkflowContainer = MedusaContainer
 function isUniqueViolation(error: unknown): boolean {
   const message = String((error as { message?: unknown })?.message ?? "")
   return /duplicate key value|unique constraint/i.test(message)
+}
+
+export function assertCheckoutReplayOwner(
+  order: Record<string, any>, customerId: string | null, cartId: string
+): void {
+  if (!customerId || order.customer_id !== customerId || order.metadata?.cart_id !== cartId) {
+    throw new MedusaError(MedusaError.Types.NOT_ALLOWED, "MAXX_IDEMPOTENCY_KEY_CONFLICT")
+  }
 }
 
 /**
@@ -138,6 +148,7 @@ export async function assertVoucherUsageLimits(
 const CART_FIELDS = [
   "id",
   "currency_code",
+  "region_id",
   "completed_at",
   "customer_id",
   "sales_channel_id",
@@ -169,13 +180,13 @@ const prepareCheckoutStep = createStep(
     const query = container.resolve(ContainerRegistrationKeys.QUERY)
 
     const idempotencyKey = assertIdempotencyKey(input.idempotency_key)
-    const [existingByKey] = await maxx.listMaxxOrders({ idempotency_key: idempotencyKey }, { take: 1 })
-    if (existingByKey) {
-      return new StepResponse({ replayed_order: existingByKey, prepared: null })
-    }
-
     const cartId = typeof input.cart_id === "string" ? input.cart_id.trim() : ""
     if (!cartId) throw new MedusaError(MedusaError.Types.INVALID_DATA, "MAXX_CART_ID_REQUIRED")
+    const [existingByKey] = await maxx.listMaxxOrders({ idempotency_key: idempotencyKey }, { take: 1 })
+    if (existingByKey) {
+      assertCheckoutReplayOwner(existingByKey, input.customer_id ?? null, cartId)
+      return new StepResponse({ replayed_order: existingByKey, prepared: null })
+    }
 
     const { data } = await query.graph({ entity: "cart", fields: CART_FIELDS, filters: { id: cartId } })
     const cart = data?.[0] as Record<string, any> | undefined
@@ -195,6 +206,7 @@ const prepareCheckoutStep = createStep(
     if (typeof previousOrderId === "string" && previousOrderId) {
       const [previous] = await maxx.listMaxxOrders({ id: previousOrderId }, { take: 1 })
       if (previous && isActiveMaxxOrderStatus(previous.order_status)) {
+        assertCheckoutReplayOwner(previous, customerId, cartId)
         return new StepResponse({ replayed_order: previous, prepared: null })
       }
     }
@@ -213,16 +225,39 @@ const prepareCheckoutStep = createStep(
     if (variantIds.length) {
       const { data: currentVariants } = await query.graph({
         entity: "product_variant",
-        fields: ["id", "manage_inventory", "allow_backorder", "calculated_price.calculated_amount"],
+        fields: ["id", "manage_inventory", "allow_backorder", "calculated_price", "price_set.id"],
         filters: { id: variantIds },
-        context: { calculated_price: QueryContext({ currency_code: "mmk" }) },
+        context: { calculated_price: QueryContext({
+          currency_code: "mmk",
+          ...(cart.region_id ? { region_id: cart.region_id } : {}),
+        }) },
       })
+      const priceSetIds = [...new Set((currentVariants as Array<{ price_set?: { id: string } }>)
+        .map((variant) => variant.price_set?.id)
+        .filter((id): id is string => typeof id === "string"))]
+      const pricesBySet = new Map<string, { calculated_amount?: number | string | null }>()
+      const pricing = container.resolve(Modules.PRICING)
+      for (let start = 0; start < priceSetIds.length; start += 100) {
+        const prices = await pricing.calculatePrices(
+          { id: priceSetIds.slice(start, start + 100) },
+          { context: { currency_code: "mmk", ...(cart.region_id ? { region_id: cart.region_id } : {}) } }
+        )
+        for (const price of prices) pricesBySet.set(price.id, {
+          calculated_amount: price.calculated_amount == null ? null : Number(price.calculated_amount),
+        })
+      }
       const byId = new Map((currentVariants as Array<{
         id: string
         manage_inventory?: boolean
         allow_backorder?: boolean
+        price_set?: { id: string }
         calculated_price?: { calculated_amount?: number | null }
-      }>).map((variant) => [variant.id, variant]))
+      }>).map((variant) => [variant.id, {
+        ...variant,
+        calculated_price: variant.price_set?.id
+          ? pricesBySet.get(variant.price_set.id) ?? null
+          : variant.calculated_price,
+      }]))
       const quantities = new Map<string, number>()
       for (const item of cartItems) {
         if (!item.variant_id) continue
@@ -322,6 +357,16 @@ const prepareCheckoutStep = createStep(
     }
 
     const { total_mmk } = computeOrderTotals({ subtotal_mmk, discount_mmk })
+    let transportGate: PreparedMaxxCheckout["transport_gate"] = null
+    if (input.transport_gate_id !== undefined && input.transport_gate_id !== null) {
+      if (profile.delivery_preference !== "bus_gate" || typeof input.transport_gate_id !== "string" ||
+          !/^[A-Za-z0-9_-]{5,100}$/.test(input.transport_gate_id)) {
+        throw new MedusaError(MedusaError.Types.INVALID_DATA, "INVALID_TRANSPORT_GATE")
+      }
+      const [gate] = await maxx.listTransportGates({ id: input.transport_gate_id, is_active: true, region: profile.region }, { take: 1 })
+      if (!gate) throw new MedusaError(MedusaError.Types.INVALID_DATA, "TRANSPORT_GATE_NOT_AVAILABLE")
+      transportGate = { id: gate.id, company_name: gate.company_name, gate_name: gate.gate_name }
+    }
     const reservationEnabled = isStockReservationEnabled()
 
     return new StepResponse({
@@ -342,6 +387,7 @@ const prepareCheckoutStep = createStep(
         cart_metadata: cartMetadata,
         reservation_expires_at: reservationEnabled ? computeReservationExpiry().toISOString() : null,
         reservation_enabled: reservationEnabled,
+        transport_gate: transportGate,
       },
     })
   }
@@ -375,6 +421,7 @@ const createOrderRecordStep = createStep(
           region: prepared.profile.region,
           township: prepared.profile.township,
           delivery_preference: prepared.profile.delivery_preference,
+          delivery_details: prepared.transport_gate ? { transport_gate: prepared.transport_gate } : null,
           order_status: "pending",
           payment_status: "unpaid",
           delivery_status: "unfulfilled",
@@ -404,6 +451,7 @@ const createOrderRecordStep = createStep(
       } catch (error) {
         const [existing] = await maxx.listMaxxOrders({ idempotency_key: prepared.idempotency_key }, { take: 1 })
         if (existing) {
+          assertCheckoutReplayOwner(existing, prepared.customer_id, prepared.cart_id)
           return new StepResponse({ order: existing, created: false, prepared: null }, null)
         }
         if (!isUniqueViolation(error) || attempt === 4) throw error

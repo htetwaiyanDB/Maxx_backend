@@ -10,6 +10,10 @@ const defaults = [
   ["products:write", "products", "write"],
   ["reports:read", "reports", "read"],
   ["rbac:manage", "rbac", "manage"],
+  ["maxx-payment:verify", "maxx-payment", "verify"],
+  ["maxx-order:edit", "maxx-order", "edit"],
+  ["maxx-order:dispatch", "maxx-order", "dispatch"],
+  ["maxx-refund:resolve", "maxx-refund", "resolve"],
 ] as const
 
 const seedStep = createStep(
@@ -29,8 +33,8 @@ const seedStep = createStep(
     }
     const roles: { slug: string; name: string; codes: string[] }[] = [
       { slug: "super-admin", name: "Super Admin", codes: defaults.map(([code]) => code) },
-      { slug: "admin", name: "Admin", codes: ["orders:read", "orders:write", "products:read", "products:write", "reports:read"] },
-      { slug: "manager", name: "Manager", codes: ["orders:read", "orders:write", "products:read", "products:write"] },
+      { slug: "admin", name: "Admin", codes: ["orders:read", "orders:write", "products:read", "products:write", "reports:read", "maxx-payment:verify", "maxx-order:edit", "maxx-order:dispatch", "maxx-refund:resolve"] },
+      { slug: "manager", name: "Manager", codes: ["orders:read", "orders:write", "products:read", "products:write", "maxx-payment:verify", "maxx-order:edit", "maxx-order:dispatch", "maxx-refund:resolve"] },
       { slug: "staff", name: "Staff", codes: ["orders:read", "products:read"] },
     ]
     const codesToIds = new Map<string, string>(defaults.map(([code], index) => [code, permissionIds[index]]))

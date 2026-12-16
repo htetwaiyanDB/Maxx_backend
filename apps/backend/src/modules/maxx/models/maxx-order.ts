@@ -5,6 +5,7 @@ const MaxxOrder = model.define("maxx_order", {
   display_id: model.text().unique(),
   idempotency_key: model.text().unique(),
   customer_id: model.text().nullable(),
+  assigned_staff_id: model.text().nullable(),
   customer_name: model.text(),
   phone_number: model.text(),
   region: model.text(),

@@ -80,6 +80,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       region: body.region,
       township: body.township,
       delivery_preference: body.delivery_preference,
+      transport_gate_id: body.transport_gate_id,
       voucher_code: body.voucher_code,
       note: body.note,
     })
