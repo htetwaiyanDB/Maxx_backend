@@ -9,7 +9,7 @@ import { useCustomRbacAccess } from "../../../lib/use-custom-rbac-access"
 type Item = { key: string; content_my: unknown; content_en: unknown; is_published: boolean; updated_at: string }
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
 
-export const config = defineRouteConfig({ label: "MaxX Site Content", icon: Tag })
+export const config = defineRouteConfig({ label: "Site Content", icon: Tag })
 
 const SiteContentPage = () => {
   const canWrite = useCustomRbacAccess("site-content:write")

@@ -310,7 +310,7 @@ const MaxxOrdersPage = () => {
         <DataTable.Toolbar className="flex flex-col items-stretch gap-4">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex flex-col gap-y-0.5">
-              <Heading level="h1">MaxX Orders</Heading>
+              <Heading level="h1">Store Orders</Heading>
               <Text size="small" className="text-ui-fg-subtle">Storefront orders</Text>
             </div>
             <div className="flex items-center gap-2">
@@ -319,6 +319,9 @@ const MaxxOrdersPage = () => {
               </Button>
               {canExport && <Button size="small" variant="secondary" asChild>
                 <a href={`/admin/maxx/reports/orders-csv?${queryString}`}>Export CSV</a>
+              </Button>}
+              {canExport && <Button size="small" variant="secondary" asChild>
+                <a href={`/admin/maxx/reports/orders-xlsx?${queryString}`}>Export Excel</a>
               </Button>}
             </div>
           </div>
@@ -335,7 +338,7 @@ const MaxxOrdersPage = () => {
         {needsSignIn ? (
           <div className="px-6 py-4">
             <Alert variant="warning">
-              Your admin session expired. Sign in again to view MaxX orders.
+              Your admin session expired. Sign in again to view store orders.
             </Alert>
           </div>
         ) : errorCode ? (
@@ -357,7 +360,7 @@ const MaxxOrdersPage = () => {
  * redirects to `/maxx-orders`.
  */
 export const config = defineRouteConfig({
-  label: "MaxX Orders",
+  label: "Store Orders",
   icon: ShoppingBag,
   nested: "/orders",
   permissions: "orders:read",

@@ -1,5 +1,5 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
-import { Tag } from "@medusajs/icons"
+import { Tools } from "@medusajs/icons"
 import Medusa from "@medusajs/js-sdk"
 import { Alert, Button, Container, Heading, Table, Text } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
@@ -9,7 +9,7 @@ import { Link } from "react-router-dom"
 type Case = { id: string; order_id: string; case_type: string; status: string; notes: string | null; created_at: string }
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
 
-export const config = defineRouteConfig({ label: "MaxX After Sales", icon: Tag })
+export const config = defineRouteConfig({ label: "After Sales", icon: Tools })
 
 const AfterSalesPage = () => {
   const [offset, setOffset] = useState(0)

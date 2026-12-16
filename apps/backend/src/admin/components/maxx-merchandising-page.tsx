@@ -2,11 +2,14 @@ import Medusa from "@medusajs/js-sdk"
 import { Alert, Button, Container, Drawer, Heading, Input, Label, Select, Switch, Table, Text } from "@medusajs/ui"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
+import { Link } from "react-router-dom"
 import { useCustomRbacAccess } from "../lib/use-custom-rbac-access"
 
 type Kind = "voucher" | "tier" | "attribute" | "transport"
 type RecordValue = string | number | boolean | null
 type Item = { id: string; [key: string]: RecordValue }
+type Redemption = { order_id: string; order_number: string; customer_name: string; order_created_at: string; discount_mmk: number }
+type RedemptionPage = { code: string; count: number; redemptions: Redemption[] }
 type Field = { key: string; label: string; type?: "number" | "boolean" | "select"; options?: string[]; optional?: boolean }
 
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
@@ -102,10 +105,19 @@ export function MaxxMerchandisingPage({ kind }: { kind: Kind }) {
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState<Record<string, string | boolean>>(() => initialForm(kind))
   const [formError, setFormError] = useState("")
+  const [historyVoucher, setHistoryVoucher] = useState<{ id: string; code: string } | null>(null)
+  const [historyOffset, setHistoryOffset] = useState(0)
   const { data, isLoading, error } = useQuery({
     queryKey: ["maxx-merchandising", kind, offset],
     queryFn: () => sdk.client.fetch<{ items: Item[]; count: number }>(`${settings.path}?limit=30&offset=${offset}`),
     enabled: canRead,
+  })
+  const history = useQuery({
+    queryKey: ["maxx-voucher-redemptions", historyVoucher?.id, historyOffset],
+    queryFn: () => sdk.client.fetch<RedemptionPage>(
+      `/admin/maxx/vouchers/${encodeURIComponent(historyVoucher!.id)}/redemptions?limit=20&offset=${historyOffset}`
+    ),
+    enabled: kind === "voucher" && canRead && Boolean(historyVoucher),
   })
   const save = useMutation({
     mutationFn: (payload: Record<string, unknown>) => sdk.client.fetch(
@@ -144,12 +156,15 @@ export function MaxxMerchandisingPage({ kind }: { kind: Kind }) {
       {isLoading && <Text className="p-6">Loading...</Text>}
       {data && <>
         <Table>
-          <Table.Header><Table.Row><Table.HeaderCell>Name</Table.HeaderCell><Table.HeaderCell>Details</Table.HeaderCell><Table.HeaderCell>State</Table.HeaderCell><Table.HeaderCell /></Table.Row></Table.Header>
+          <Table.Header><Table.Row><Table.HeaderCell>Name</Table.HeaderCell><Table.HeaderCell>Details</Table.HeaderCell><Table.HeaderCell>State</Table.HeaderCell><Table.HeaderCell>Actions</Table.HeaderCell></Table.Row></Table.Header>
           <Table.Body>{data.items.map((item) => <Table.Row key={item.id}>
             <Table.Cell>{String(item[labelKey] ?? "")}</Table.Cell>
             <Table.Cell>{kind === "voucher" ? `${item.discount_value} ${item.discount_type}` : kind === "tier" ? `Qty ${item.min_qty} · ${item.tier_price_mmk} MMK` : kind === "transport" ? `${item.company_name} · ${item.gate_name}` : String(item.key)}</Table.Cell>
             <Table.Cell>{item.is_active === false || item.is_visible === false ? "Inactive" : "Active"}</Table.Cell>
-            <Table.Cell>{canWrite && <Button size="small" variant="secondary" onClick={() => showForm(item)}>Edit</Button>}</Table.Cell>
+            <Table.Cell><div className="flex flex-wrap gap-2">
+              {kind === "voucher" && <Button size="small" variant="secondary" onClick={() => { setHistoryOffset(0); setHistoryVoucher({ id: item.id, code: String(item.code) }) }}>History</Button>}
+              {canWrite && <Button size="small" variant="secondary" onClick={() => showForm(item)}>Edit</Button>}
+            </div></Table.Cell>
           </Table.Row>)}</Table.Body>
         </Table>
         <div className="flex items-center justify-between px-6 py-4"><Text size="small">{data.count} total</Text>
@@ -176,6 +191,31 @@ export function MaxxMerchandisingPage({ kind }: { kind: Kind }) {
           </form>
         </Drawer.Content>
       </Drawer>
+      {kind === "voucher" && <Drawer open={Boolean(historyVoucher)} onOpenChange={(isOpen) => { if (!isOpen) setHistoryVoucher(null) }}>
+        <Drawer.Content>
+          <Drawer.Header><Drawer.Title>{historyVoucher?.code} redemption history</Drawer.Title></Drawer.Header>
+          <Drawer.Body className="overflow-y-auto">
+            <Text size="small" className="text-ui-fg-subtle">Paid orders using this voucher. The date shown is the order date.</Text>
+            {history.isLoading && <Text className="py-4">Loading history...</Text>}
+            {history.error && <Alert variant="error" className="my-4">Could not load redemption history.</Alert>}
+            {history.data && <div className="mt-4 flex flex-col gap-4">
+              <Text size="small">{history.data.count} paid redemption{history.data.count === 1 ? "" : "s"}</Text>
+              {history.data.redemptions.length === 0 ? <Text size="small" className="text-ui-fg-subtle">No paid redemptions yet.</Text> :
+                <Table><Table.Header><Table.Row><Table.HeaderCell>Order</Table.HeaderCell><Table.HeaderCell>Customer</Table.HeaderCell><Table.HeaderCell>Order date</Table.HeaderCell><Table.HeaderCell>Discount MMK</Table.HeaderCell></Table.Row></Table.Header>
+                  <Table.Body>{history.data.redemptions.map((entry) => <Table.Row key={entry.order_id}>
+                    <Table.Cell><Link className="text-ui-fg-interactive" to={`/maxx-orders/${entry.order_id}`}>{entry.order_number}</Link></Table.Cell>
+                    <Table.Cell>{entry.customer_name}</Table.Cell>
+                    <Table.Cell>{new Date(entry.order_created_at).toLocaleDateString()}</Table.Cell>
+                    <Table.Cell>{entry.discount_mmk.toLocaleString()}</Table.Cell>
+                  </Table.Row>)}</Table.Body></Table>}
+              <div className="flex items-center justify-between"><Text size="small">{history.data.count ? historyOffset + 1 : 0}–{Math.min(historyOffset + 20, history.data.count)} of {history.data.count}</Text>
+                <div className="flex gap-2"><Button size="small" variant="secondary" disabled={historyOffset === 0 || history.isFetching} onClick={() => setHistoryOffset(Math.max(0, historyOffset - 20))}>Previous</Button>
+                  <Button size="small" variant="secondary" disabled={historyOffset + 20 >= history.data.count || history.isFetching} onClick={() => setHistoryOffset(historyOffset + 20)}>Next</Button></div>
+              </div>
+            </div>}
+          </Drawer.Body>
+        </Drawer.Content>
+      </Drawer>}
     </Container>
   )
 }

@@ -224,7 +224,7 @@ const MaxxOrderDetailPage = () => {
   if (errorCode || !data) {
     return (
       <Container className="flex flex-col items-start gap-y-4 p-6">
-        <Heading>MaxX order</Heading>
+        <Heading>Order</Heading>
         <Alert variant="error">{describeMaxxError(errorCode ?? "MAX_ORDERS_REQUEST_FAILED")}</Alert>
         <Button size="small" variant="secondary" onClick={() => void refetch()}>
           Try again
@@ -242,7 +242,7 @@ const MaxxOrderDetailPage = () => {
       <Container className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-x-2">
-            <Heading>{`MaxX Order #${orderNumber}`}</Heading>
+            <Heading>{`Order #${orderNumber}`}</Heading>
             <Copy content={orderNumber} className="text-ui-fg-muted" />
             {order.region ? (
               <Badge size="2xsmall" rounded="full">

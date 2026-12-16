@@ -1,19 +1,76 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import ExcelJS from "exceljs"
 import { MAXX_MODULE } from "../../../../modules/maxx"
 import { requireStaff } from "../helpers"
 
-const reportCache = new Map<string, { expiresAt: number; payload: Record<string, unknown> }>()
+type ReportPayload = {
+  generated_at: string
+  range: { from: string | null; to: string | null }
+  sales: { order_count: number; paid_order_count: number; paid_total_mmk: number }
+  top_products: Array<{ product_id: string; title: string; quantity: number; revenue_mmk: number }>
+  voucher_usage: Array<{ code: string; orders: number; discount_mmk: number }>
+  order_status_counts: Record<string, number>
+  payment_status_counts: Record<string, number>
+  delivery_status_counts: Record<string, number>
+  delivery_performance: { delivered_count: number; failed_count: number; average_dispatch_to_delivery_hours: number | null; timed_delivery_count: number }
+}
+
+const reportCache = new Map<string, { expiresAt: number; payload: ReportPayload }>()
+
+async function sendExcel(res: MedusaResponse, report: ReportPayload) {
+  res.setHeader("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+  res.setHeader("content-disposition", "attachment; filename=maxx-reports.xlsx")
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true })
+  const addSheet = (name: string, columns: string[], rows: Array<Array<string | number | null>>) => {
+    const sheet = workbook.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] })
+    sheet.columns = columns.map((header) => ({ header, width: Math.max(18, Math.min(36, header.length + 6)) }))
+    sheet.getRow(1).font = { bold: true }
+    sheet.getRow(1).commit()
+    rows.forEach((row) => sheet.addRow(row).commit())
+    sheet.commit()
+  }
+  addSheet("Overview", ["Metric", "Value"], [
+    ["From", report.range.from], ["To", report.range.to], ["Generated at", report.generated_at],
+    ["Orders", report.sales.order_count], ["Paid orders", report.sales.paid_order_count],
+    ["Paid total MMK", report.sales.paid_total_mmk], ["Delivered", report.delivery_performance.delivered_count],
+    ["Failed delivery", report.delivery_performance.failed_count],
+    ["Average dispatch to delivery hours", report.delivery_performance.average_dispatch_to_delivery_hours],
+  ])
+  addSheet("Best Sellers", ["Product", "Product ID", "Quantity", "Revenue MMK"],
+    report.top_products.map((item) => [item.title, item.product_id, item.quantity, item.revenue_mmk]))
+  addSheet("Voucher Usage", ["Code", "Paid orders", "Discount MMK"],
+    report.voucher_usage.map((item) => [item.code, item.orders, item.discount_mmk]))
+  addSheet("Order Status", ["Status", "Orders"], Object.entries(report.order_status_counts))
+  addSheet("Payment Status", ["Status", "Orders"], Object.entries(report.payment_status_counts))
+  addSheet("Delivery Status", ["Status", "Orders"], Object.entries(report.delivery_status_counts))
+  await workbook.commit()
+}
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
   if (!requireStaff(req, res)) return
-  const since = typeof req.query.from === "string" ? new Date(req.query.from) : undefined
-  const until = typeof req.query.to === "string" ? new Date(req.query.to) : undefined
-  if ((since && Number.isNaN(since.getTime())) || (until && Number.isNaN(until.getTime())) || (since && until && since > until)) {
+  const format = req.query.format
+  if (format !== undefined && format !== "xlsx") return res.status(400).json({ code: "INVALID_REPORT_FORMAT" })
+  if ((req.query.from !== undefined && typeof req.query.from !== "string") ||
+      (req.query.to !== undefined && typeof req.query.to !== "string")) {
+    return res.status(400).json({ code: "INVALID_DATE_RANGE" })
+  }
+  const from = typeof req.query.from === "string" ? req.query.from : undefined
+  const to = typeof req.query.to === "string" ? req.query.to : undefined
+  const since = from ? new Date(from) : undefined
+  const until = to ? new Date(/^\d{4}-\d{2}-\d{2}$/.test(to) ? `${to}T23:59:59.999Z` : to) : undefined
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/
+  if ((since && Number.isNaN(since.getTime())) || (until && Number.isNaN(until.getTime())) ||
+      (from && dateOnly.test(from) && since?.toISOString().slice(0, 10) !== from) ||
+      (to && dateOnly.test(to) && until?.toISOString().slice(0, 10) !== to) ||
+      (since && until && since > until)) {
     return res.status(400).json({ code: "INVALID_DATE_RANGE" })
   }
   const cacheKey = `${since?.toISOString() ?? ""}:${until?.toISOString() ?? ""}`
   const cached = reportCache.get(cacheKey)
-  if (cached && cached.expiresAt > Date.now()) return res.json(cached.payload)
+  if (cached && cached.expiresAt > Date.now()) {
+    if (format === "xlsx") return sendExcel(res, cached.payload)
+    return res.json(cached.payload)
+  }
 
   const service = req.scope.resolve(MAXX_MODULE)
   const pageSize = 500
@@ -106,5 +163,6 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
   if (reportCache.size >= 20) reportCache.delete(reportCache.keys().next().value ?? "")
   reportCache.set(cacheKey, { expiresAt: Date.now() + 60_000, payload })
+  if (format === "xlsx") return sendExcel(res, payload)
   res.json(payload)
 }

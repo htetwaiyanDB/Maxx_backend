@@ -772,8 +772,12 @@ export function maxxOpenApiSpec() {
           summary: "Order lifecycle and paid sales overview",
           operationId: "getMaxxReportSummary",
           security: [{ adminBearer: [] }],
-          parameters: [{ name: "from", in: "query", schema: { type: "string", format: "date-time" } }, { name: "to", in: "query", schema: { type: "string", format: "date-time" } }],
-          responses: { "200": { description: "Counts and sales totals" } },
+          parameters: [
+            { name: "from", in: "query", description: "Inclusive order creation date or timestamp", schema: { type: "string" } },
+            { name: "to", in: "query", description: "Inclusive order creation date or timestamp", schema: { type: "string" } },
+            { name: "format", in: "query", schema: { type: "string", enum: ["xlsx"] } },
+          ],
+          responses: { "200": { description: "Counts and sales totals as JSON, or an Excel workbook when format=xlsx" } },
         },
       },
       "/admin/maxx/reports/orders-csv": {
@@ -787,6 +791,23 @@ export function maxxOpenApiSpec() {
               content: { "text/csv": { schema: { type: "string" } } },
             },
           },
+        },
+      },
+      "/admin/maxx/reports/orders-xlsx": {
+        get: {
+          summary: "Download filtered orders report as Excel",
+          operationId: "exportMaxxOrdersXlsx",
+          security: [{ adminBearer: [] }],
+          responses: { "200": { description: "Excel workbook", content: { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": { schema: { type: "string", format: "binary" } } } } },
+        },
+      },
+      "/admin/maxx/vouchers/{id}/redemptions": {
+        get: {
+          summary: "List paid orders that used a voucher",
+          operationId: "listMaxxVoucherRedemptions",
+          security: [{ adminBearer: [] }],
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+          responses: { "200": { description: "Paginated paid voucher uses" }, "404": { description: "Voucher not found" } },
         },
       },
     },
