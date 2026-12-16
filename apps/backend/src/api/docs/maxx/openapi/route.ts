@@ -780,6 +780,24 @@ export function maxxOpenApiSpec() {
           responses: { "200": { description: "Counts and sales totals as JSON, or an Excel workbook when format=xlsx" } },
         },
       },
+      "/admin/maxx/reports/export": {
+        post: {
+          summary: "Start a background report export and notify the requesting admin when the file is ready",
+          operationId: "startMaxxReportExport",
+          security: [{ adminBearer: [] }],
+          parameters: [
+            { name: "from", in: "query", schema: { type: "string" } },
+            { name: "to", in: "query", schema: { type: "string" } },
+            { name: "q", in: "query", schema: { type: "string" } },
+            { name: "order_status", in: "query", schema: { type: "string" } },
+            { name: "payment_status", in: "query", schema: { type: "string" } },
+            { name: "delivery_status", in: "query", schema: { type: "string" } },
+            { name: "sort", in: "query", schema: { type: "string", enum: ["newest", "oldest"] } },
+          ],
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["kind", "format"], properties: { kind: { type: "string", enum: ["summary", "orders"] }, format: { type: "string", enum: ["csv", "xlsx"] } } } } } },
+          responses: { "202": { description: "Export accepted; returns transaction_id. The download link is sent through the admin Notifications feed." }, "400": { description: "Invalid export request or filter" } },
+        },
+      },
       "/admin/maxx/reports/orders-csv": {
         get: {
           summary: "Download orders report as CSV",

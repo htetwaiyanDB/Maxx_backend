@@ -4,6 +4,7 @@ import Medusa from "@medusajs/js-sdk"
 import { Alert, Button, Container, Heading, Input, Label, Table, Text } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
+import { useMaxxExport } from "../../lib/use-maxx-export"
 
 type Report = {
   sales: { order_count: number; paid_order_count: number; paid_total_mmk: number }
@@ -14,38 +15,10 @@ type Report = {
 type LowStock = { items: Array<{ id: string; sku: string | null; available_quantity: number }>; count: number }
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
 
-function downloadSummaryCsv(report: Report, from: string, to: string) {
-  const rows: Array<Array<string | number>> = [
-    ["Report", "From", "To", "Value"],
-    ["Orders", from, to, report.sales.order_count],
-    ["Paid orders", from, to, report.sales.paid_order_count],
-    ["Paid total MMK", from, to, report.sales.paid_total_mmk],
-    ["Delivered", from, to, report.delivery_performance.delivered_count],
-    ["Failed delivery", from, to, report.delivery_performance.failed_count],
-    ["Average dispatch to delivery hours", from, to, report.delivery_performance.average_dispatch_to_delivery_hours ?? ""],
-    [],
-    ["Best sellers", "Quantity", "Revenue MMK"],
-    ...report.top_products.map((item) => [item.title || item.product_id, item.quantity, item.revenue_mmk]),
-    [],
-    ["Voucher usage", "Paid orders", "Discount MMK"],
-    ...report.voucher_usage.map((item) => [item.code, item.orders, item.discount_mmk]),
-  ]
-  const csv = rows.map((row) => row.map((value) => {
-    const raw = String(value)
-    const safe = /^\s*[=+\-@]/.test(raw) ? `'${raw}` : raw
-    return `"${safe.replace(/"/g, '""')}"`
-  }).join(",")).join("\r\n")
-  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = `reports-${from || "all"}-${to || "all"}.csv`
-  link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
 export const config = defineRouteConfig({ label: "Reports", icon: ChartBar })
 
 const MaxxReportsPage = () => {
+  const exportFile = useMaxxExport()
   const [threshold, setThreshold] = useState(5)
   const [offset, setOffset] = useState(0)
   const [fromInput, setFromInput] = useState("")
@@ -56,8 +29,6 @@ const MaxxReportsPage = () => {
   if (range.from) rangeQuery.set("from", range.from)
   if (range.to) rangeQuery.set("to", range.to)
   const query = rangeQuery.toString()
-  const excelQuery = new URLSearchParams(rangeQuery)
-  excelQuery.set("format", "xlsx")
   const report = useQuery({
     queryKey: ["maxx-reports", range.from, range.to],
     queryFn: () => sdk.client.fetch<Report>(`/admin/maxx/reports${query ? `?${query}` : ""}`),
@@ -77,10 +48,10 @@ const MaxxReportsPage = () => {
       </div>
       {invalidRange && <Text size="small" className="text-ui-fg-error" role="alert">The end date must be on or after the start date.</Text>}
       <div className="flex flex-wrap gap-2">
-        <Button size="small" variant="secondary" disabled={!report.data || report.isFetching} onClick={() => report.data && downloadSummaryCsv(report.data, range.from, range.to)}>Export summary CSV</Button>
-        <Button size="small" variant="secondary" disabled={!report.data || report.isFetching} asChild><a href={`/admin/maxx/reports?${excelQuery}`}>Export summary Excel</a></Button>
-        <Button size="small" variant="secondary" asChild><a href={`/admin/maxx/reports/orders-csv${query ? `?${query}` : ""}`}>Export orders CSV</a></Button>
-        <Button size="small" variant="secondary" asChild><a href={`/admin/maxx/reports/orders-xlsx${query ? `?${query}` : ""}`}>Export orders Excel</a></Button>
+        <Button size="small" variant="secondary" disabled={!report.data || report.isFetching || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "csv", query })}>Export summary CSV</Button>
+        <Button size="small" variant="secondary" disabled={!report.data || report.isFetching || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "xlsx", query })}>Export summary Excel</Button>
+        <Button size="small" variant="secondary" disabled={exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "csv", query })}>Export orders CSV</Button>
+        <Button size="small" variant="secondary" disabled={exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "xlsx", query })}>Export orders Excel</Button>
       </div>
     </Container>
     {(report.error || stock.error) && <Alert variant="error">Could not load all report data.</Alert>}

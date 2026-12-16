@@ -26,6 +26,7 @@ import {
   toOptions,
 } from "../../lib/maxx-order-labels"
 import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
+import { useMaxxExport } from "../../lib/use-maxx-export"
 
 /**
  * MaxX Orders: the staff list for orders placed on the MaxX storefront.
@@ -261,6 +262,7 @@ const filters: DataTableFilter[] = [
 ]
 
 const MaxxOrdersPage = () => {
+  const exportFile = useMaxxExport()
   const navigate = useNavigate()
   const canExport = useCustomRbacAccess("reports:read")
   const [search, setSearch] = useState("")
@@ -317,11 +319,11 @@ const MaxxOrdersPage = () => {
               <Button size="small" variant="secondary" isLoading={isFetching} onClick={() => void refetch()}>
                 Refresh
               </Button>
-              {canExport && <Button size="small" variant="secondary" asChild>
-                <a href={`/admin/maxx/reports/orders-csv?${queryString}`}>Export CSV</a>
+              {canExport && <Button size="small" variant="secondary" disabled={exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "csv", query: queryString })}>
+                Export CSV
               </Button>}
-              {canExport && <Button size="small" variant="secondary" asChild>
-                <a href={`/admin/maxx/reports/orders-xlsx?${queryString}`}>Export Excel</a>
+              {canExport && <Button size="small" variant="secondary" disabled={exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "xlsx", query: queryString })}>
+                Export Excel
               </Button>}
             </div>
           </div>

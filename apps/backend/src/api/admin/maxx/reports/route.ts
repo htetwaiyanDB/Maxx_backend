@@ -1,9 +1,10 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { Writable } from "node:stream"
 import ExcelJS from "exceljs"
 import { MAXX_MODULE } from "../../../../modules/maxx"
 import { requireStaff } from "../helpers"
 
-type ReportPayload = {
+export type ReportPayload = {
   generated_at: string
   range: { from: string | null; to: string | null }
   sales: { order_count: number; paid_order_count: number; paid_total_mmk: number }
@@ -17,10 +18,14 @@ type ReportPayload = {
 
 const reportCache = new Map<string, { expiresAt: number; payload: ReportPayload }>()
 
-async function sendExcel(res: MedusaResponse, report: ReportPayload) {
+export async function sendExcel(res: MedusaResponse, report: ReportPayload) {
   res.setHeader("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
   res.setHeader("content-disposition", "attachment; filename=maxx-reports.xlsx")
-  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: res, useStyles: true })
+  await writeReportExcel(res, report)
+}
+
+export async function writeReportExcel(stream: Writable, report: ReportPayload) {
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream, useStyles: true })
   const addSheet = (name: string, columns: string[], rows: Array<Array<string | number | null>>) => {
     const sheet = workbook.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] })
     sheet.columns = columns.map((header) => ({ header, width: Math.max(18, Math.min(36, header.length + 6)) }))
@@ -65,14 +70,17 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
       (since && until && since > until)) {
     return res.status(400).json({ code: "INVALID_DATE_RANGE" })
   }
+  const payload = await getReportPayload(req.scope, since, until)
+  if (format === "xlsx") return sendExcel(res, payload)
+  res.json(payload)
+}
+
+export async function getReportPayload(scope: MedusaRequest["scope"], since?: Date, until?: Date): Promise<ReportPayload> {
   const cacheKey = `${since?.toISOString() ?? ""}:${until?.toISOString() ?? ""}`
   const cached = reportCache.get(cacheKey)
-  if (cached && cached.expiresAt > Date.now()) {
-    if (format === "xlsx") return sendExcel(res, cached.payload)
-    return res.json(cached.payload)
-  }
+  if (cached && cached.expiresAt > Date.now()) return cached.payload
 
-  const service = req.scope.resolve(MAXX_MODULE)
+  const service = scope.resolve(MAXX_MODULE)
   const pageSize = 500
   const orderStatusCounts: Record<string, number> = {}
   const paymentStatusCounts: Record<string, number> = {}
@@ -163,6 +171,5 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
   }
   if (reportCache.size >= 20) reportCache.delete(reportCache.keys().next().value ?? "")
   reportCache.set(cacheKey, { expiresAt: Date.now() + 60_000, payload })
-  if (format === "xlsx") return sendExcel(res, payload)
-  res.json(payload)
+  return payload
 }
