@@ -189,7 +189,15 @@ const NAV_CSS = `
     padding-bottom: 4px;
   }
 
-  aside nav a > div > svg {
+  /* Medusa frames extension icons, while core icons are bare SVGs. Keep the
+     extension slot and icon size, but remove its extra tile. */
+  aside nav a > div > div.shadow-borders-base {
+    background: transparent !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  aside nav a > div svg {
     color: var(--maxx-nav-icon) !important;
     transition: color 150ms ease;
   }
@@ -199,7 +207,7 @@ const NAV_CSS = `
     color: var(--fg-base) !important;
   }
 
-  aside nav a:not(.bg-ui-bg-base):hover > div > svg {
+  aside nav a:not(.bg-ui-bg-base):hover > div svg {
     color: var(--maxx-nav-active) !important;
   }
 
@@ -214,7 +222,7 @@ const NAV_CSS = `
     background-color: var(--bg-highlight-hover) !important;
   }
 
-  aside a.bg-ui-bg-base > div > svg {
+  aside a.bg-ui-bg-base > div svg {
     color: var(--maxx-nav-active) !important;
   }
 
@@ -249,7 +257,7 @@ const NAV_CSS = `
 
   @media (prefers-reduced-motion: reduce) {
     aside nav a,
-    aside nav a > div > svg {
+    aside nav a > div svg {
       transition: none !important;
     }
   }
