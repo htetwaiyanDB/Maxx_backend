@@ -55,11 +55,12 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
           max_qty: tier.max_qty } : null
       },
     })
-    if (voucher.per_customer_usage_limit != null && !customerId) {
-      return res.status(401).json({ code: "CUSTOMER_AUTH_REQUIRED" })
-    }
+    // Guests can see a price estimate, but their personal usage limit can only
+    // be checked after phone verification. The checkout workflow checks it again.
+    const requiresAuth = voucher.per_customer_usage_limit != null && !customerId
     const phone = typeof auth?.user_metadata?.phone_number === "string" ? auth.user_metadata.phone_number : ""
-    await assertVoucherUsageLimits(maxx, voucher, customerId, phone)
+    await assertVoucherUsageLimits(maxx, requiresAuth
+      ? { ...voucher, per_customer_usage_limit: null } : voucher, customerId, phone)
 
     const eligibleCategories = Array.isArray(voucher.eligible_category_ids) ? voucher.eligible_category_ids : []
     const categoryIdsByProduct = new Map<string, string[]>()
@@ -79,7 +80,7 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       category_ids: item.product_id ? categoryIdsByProduct.get(item.product_id) ?? [] : [],
     })))
     const discount = await maxx.voucherDiscount({ voucher, subtotalMmk: snapshot.subtotal_mmk })
-    return res.json({ valid: true, code: voucher.code, subtotal_mmk: snapshot.subtotal_mmk,
+    return res.json({ valid: true, requires_auth: requiresAuth, code: voucher.code, subtotal_mmk: snapshot.subtotal_mmk,
       discount_mmk: discount, total_mmk: snapshot.subtotal_mmk - discount,
       minimum_order_mmk: Number(voucher.minimum_order_mmk) })
   } catch (error) {
