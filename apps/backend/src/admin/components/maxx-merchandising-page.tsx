@@ -10,7 +10,7 @@ type RecordValue = string | number | boolean | null
 type Item = { id: string; [key: string]: RecordValue }
 type Redemption = { order_id: string; order_number: string; customer_name: string; order_created_at: string; discount_mmk: number }
 type RedemptionPage = { code: string; count: number; redemptions: Redemption[] }
-type Field = { key: string; label: string; type?: "number" | "boolean" | "select"; options?: string[]; optional?: boolean }
+type Field = { key: string; label: string; type?: "number" | "boolean" | "select" | "date"; options?: string[]; optional?: boolean }
 
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
 
@@ -25,8 +25,8 @@ const config: Record<Kind, { title: string; path: string; resource: string; summ
       { key: "minimum_order_mmk", label: "Minimum order MMK", type: "number", optional: true },
       { key: "total_usage_limit", label: "Total usage limit", type: "number", optional: true },
       { key: "per_customer_usage_limit", label: "Per customer limit", type: "number", optional: true },
-      { key: "starts_at", label: "Start date (ISO)", optional: true },
-      { key: "ends_at", label: "End date (ISO)", optional: true },
+      { key: "starts_at", label: "Start date", type: "date", optional: true },
+      { key: "ends_at", label: "End date", type: "date", optional: true },
       { key: "is_active", label: "Active", type: "boolean" },
     ],
   },
@@ -72,6 +72,7 @@ const config: Record<Kind, { title: string; path: string; resource: string; summ
 function initialForm(kind: Kind, item?: Item): Record<string, string | boolean> {
   return Object.fromEntries(config[kind].fields.map((field) => [field.key,
     field.type === "boolean" ? (item?.[field.key] ?? (field.key === "is_active" || field.key === "is_visible")) === true
+      : field.type === "date" ? String(item?.[field.key] ?? "").slice(0, 10)
       : String(item?.[field.key] ?? (field.key === "minimum_order_mmk" || field.key === "sort_order" ? 0 : field.type === "select" ? field.options?.[0] ?? "" : "")),
   ]))
 }
@@ -89,8 +90,17 @@ function toPayload(kind: Kind, form: Record<string, string | boolean>): Record<s
         result[field.key] = number
       }
     } else if (value === "" && field.optional) result[field.key] = null
+    else if (field.type === "date") {
+      if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value) {
+        throw new Error(`${field.label} must be a valid date`)
+      }
+      result[field.key] = field.key === "ends_at" ? `${value}T23:59:59.999Z` : `${value}T00:00:00.000Z`
+    }
     else if (typeof value === "string" && value.trim()) result[field.key] = value.trim()
     else throw new Error(`${field.label} is required`)
+  }
+  if (kind === "voucher" && result.starts_at && result.ends_at && String(result.starts_at) > String(result.ends_at)) {
+    throw new Error("End date must be on or after start date")
   }
   return result
 }
@@ -182,7 +192,7 @@ export function MaxxMerchandisingPage({ kind }: { kind: Kind }) {
                 {field.type === "boolean" ? <Switch id={`${kind}-${field.key}`} checked={form[field.key] === true} onCheckedChange={(checked) => setForm({ ...form, [field.key]: checked })} />
                   : field.type === "select" ? <Select value={String(form[field.key] ?? "")} onValueChange={(value) => setForm({ ...form, [field.key]: value })}>
                     <Select.Trigger><Select.Value /></Select.Trigger><Select.Content>{field.options?.map((option) => <Select.Item key={option} value={option}>{option}</Select.Item>)}</Select.Content>
-                  </Select> : <Input id={`${kind}-${field.key}`} type={field.type === "number" ? "number" : "text"} value={String(form[field.key] ?? "")}
+                  </Select> : <Input id={`${kind}-${field.key}`} type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"} value={String(form[field.key] ?? "")}
                     required={!field.optional} onChange={(event) => setForm({ ...form, [field.key]: event.target.value })} />}
               </div>)}
               {formError && <Alert variant="error">{formError}</Alert>}
