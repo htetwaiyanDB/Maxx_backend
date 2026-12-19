@@ -93,6 +93,11 @@ export default defineMiddlewares({
     },
     {
       method: ["GET"],
+      matcher: "/store/maxx/carts/:cartId/tax-breakdown",
+      middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
+    },
+    {
+      method: ["GET"],
       matcher: "/store/maxx/catalog",
       middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
     },
