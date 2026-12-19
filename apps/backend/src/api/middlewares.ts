@@ -87,6 +87,11 @@ export default defineMiddlewares({
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
+      method: ["POST"],
+      matcher: "/store/maxx/vouchers/validate",
+      middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
+    },
+    {
       method: ["GET"],
       matcher: "/store/maxx/catalog",
       middlewares: [authenticate("customer", ["session", "bearer"], { allowUnauthenticated: true })],
