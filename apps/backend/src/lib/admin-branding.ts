@@ -416,7 +416,15 @@ const BRAND_NAV_CSS = `
     display: none;
   }
 
+  aside nav > div > div.flex.flex-col.gap-y-1 > div:has(a[href$="/orders"]):not(:has(a[href$="/maxx-orders"])) {
+    display: none;
+  }
+
   aside nav > div > div.flex.flex-col.gap-y-1 > div:has(a[href$="/maxx-reports"]) {
+    order: -2;
+  }
+
+  aside nav > div > div.flex.flex-col.gap-y-1 > div:has(a[href$="/maxx-orders"]) {
     order: -1;
   }
 

@@ -33,8 +33,8 @@ import { useMaxxExport } from "../../lib/use-maxx-export"
  *
  * MaxX checkout writes to the module's own `maxx_order` table instead of running
  * Medusa's `createOrderWorkflow`, so these rows never appear on the built-in
- * Orders page. The main Orders sidebar link redirects here through the
- * `order.list` widget. This page reads `GET /admin/maxx/orders` as the signed-in
+ * Orders page. The sidebar's Orders link opens this page directly. It reads
+ * `GET /admin/maxx/orders` as the signed-in
  * Medusa admin user. New invited admins can use it without an ID allowlist.
  *
  * Clicking a row opens `routes/maxx-orders/[id]/page.tsx`, where the payment and
@@ -313,8 +313,8 @@ const MaxxOrdersPage = () => {
         <DataTable.Toolbar className="flex flex-col items-stretch gap-4">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div className="flex flex-col gap-y-0.5">
-              <Heading level="h1">Store Orders</Heading>
-              <Text size="small" className="text-ui-fg-subtle">Storefront orders</Text>
+              <Heading level="h1">MAXX Orders</Heading>
+              <Text size="small" className="text-ui-fg-subtle">Orders placed on the MAXX storefront</Text>
             </div>
             <div className="flex items-center gap-2">
               <Button size="small" variant="secondary" isLoading={isFetching} onClick={() => void refetch()}>
@@ -356,16 +356,9 @@ const MaxxOrdersPage = () => {
   )
 }
 
-/**
- * Sits inside the built-in Orders section as the MaxX order list.
- *
- * `nested: "/orders"` keeps this submenu active after the main Orders link
- * redirects to `/maxx-orders`.
- */
 export const config = defineRouteConfig({
-  label: "Store Orders",
+  label: "Orders",
   icon: ShoppingBag,
-  nested: "/orders",
   permissions: "orders:read",
 })
 

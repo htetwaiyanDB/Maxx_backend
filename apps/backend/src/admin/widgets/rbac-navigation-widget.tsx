@@ -42,6 +42,11 @@ const RbacNavigationWidget = () => {
 
   useLayoutEffect(() => {
     if (isPublicAuthPage(location.pathname)) return
+    if (location.pathname === "/orders" || location.pathname.startsWith("/orders/") ||
+        location.pathname === "/draft-orders" || location.pathname.startsWith("/draft-orders/")) {
+      navigate("/maxx-orders", { replace: true })
+      return
+    }
     if (error instanceof FetchError && error.status === 401) {
       navigate("/login", { replace: true })
       return

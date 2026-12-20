@@ -2,7 +2,7 @@ import { defineWidgetConfig } from "@medusajs/admin-sdk"
 import { useLayoutEffect } from "react"
 import { useNavigate } from "react-router-dom"
 
-/** Open the MaxX order list when staff select the built-in Orders sidebar item. */
+/** Keep old /app/orders links pointed at the MAXX order list. */
 const MaxxOrdersWidget = () => {
   const navigate = useNavigate()
 

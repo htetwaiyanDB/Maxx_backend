@@ -63,5 +63,5 @@ export function canOpenSettings(codes: Set<string>): boolean {
 }
 
 export function firstAllowedPage(codes: Set<string>): string {
-  return ["/orders", "/products", ...Object.keys(pagePermissions)].find((page) => codes.has(pagePermissions[page])) ?? "/settings/profile"
+  return ["/maxx-orders", "/products", ...Object.keys(pagePermissions)].find((page) => codes.has(pagePermissions[page])) ?? "/settings/profile"
 }
