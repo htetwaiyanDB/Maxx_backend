@@ -6,6 +6,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { Link } from "react-router-dom"
 import { BADGE_COLORS, DELIVERY_STATUS_LABELS, ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS, labelFor } from "../../lib/maxx-order-labels"
+import { groupStockAlerts, type LowStock, type StockProductAlert } from "../../lib/group-stock-alerts"
 import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
 import { useMaxxExport } from "../../lib/use-maxx-export"
 
@@ -20,8 +21,6 @@ type Report = {
   delivery_status_counts: Record<string, number>
   delivery_performance: { delivered_count: number; failed_count: number; average_dispatch_to_delivery_hours: number | null }
 }
-type StockItem = { id: string; sku: string | null; product_name: string | null; variant_name: string | null; image_url: string | null; available_quantity: number }
-type LowStock = { items: StockItem[]; count: number; location_items: Array<StockItem & { location_id: string; location_name: string | null }>; location_count: number }
 type RecentOrder = { id: string; display_id: string; customer_name: string; order_status: string; payment_status: string; delivery_status: string; total_mmk: number; created_at: string | null }
 type OrderPage = { orders: RecentOrder[]; count: number }
 type ActionGroup = { key: string; title: string; description: string; count: number; orders: RecentOrder[] }
@@ -112,11 +111,19 @@ function StockPhoto({ src }: { src: string | null }) {
   </div>
 }
 
-function StockRow({ item, locationName, canOpen }: { item: StockItem; locationName?: string | null; canOpen: boolean }) {
-  const content = <><StockPhoto key={item.image_url} src={item.image_url} /><div className="min-w-0 flex-1"><Text size="small" weight="plus" className="block truncate">{item.product_name || item.sku || item.id}</Text><Text size="small" className="block truncate text-ui-fg-muted">{[item.variant_name, locationName].filter(Boolean).join(" · ") || "All locations"}</Text></div><Badge size="xsmall" color={item.available_quantity <= 0 ? "red" : "orange"}>{item.available_quantity} available</Badge></>
-  return canOpen
-    ? <Link to={`/inventory/${item.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus">{content}</Link>
-    : <div className="flex items-center gap-3 px-5 py-3">{content}</div>
+function StockProductRow({ product, canOpen }: { product: StockProductAlert; canOpen: boolean }) {
+  return <div className="px-5 py-3">
+    <div className="flex items-center gap-3"><StockPhoto key={product.image_url} src={product.image_url} /><Text size="small" weight="plus" className="min-w-0 truncate">{product.name}</Text></div>
+    <div className="ml-14 mt-2 divide-y divide-ui-border-base">{product.variants.map((alert) => {
+      const content = <><Text size="small" weight="plus" className="shrink-0">{alert.item.variant_name || "Standard"}</Text><div className="flex flex-wrap gap-1.5">
+        {alert.total_quantity !== null && <Badge size="xsmall" color={alert.total_quantity <= 0 ? "red" : "orange"}>{alert.total_quantity} total</Badge>}
+        {alert.locations.map((location) => <Badge key={location.id} size="xsmall" color={location.available_quantity <= 0 ? "red" : "orange"}>{location.name}: {location.available_quantity} available</Badge>)}
+      </div></>
+      return canOpen
+        ? <Link key={alert.item.id} to={`/inventory/${alert.item.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2 hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus">{content}</Link>
+        : <div key={alert.item.id} className="flex flex-wrap items-center justify-between gap-2 py-2">{content}</div>
+    })}</div>
+  </div>
 }
 
 export const config = defineRouteConfig({ label: "Home", icon: ChartBar, rank: -1 })
@@ -164,6 +171,7 @@ const MaxxReportsPage = () => {
   const paymentChecks = (data?.payment_status_counts.verification_pending ?? 0) + (data?.payment_status_counts.payment_rejected ?? 0)
   const readyToShip = data?.order_status_counts.packed ?? 0
   const refunds = data?.payment_status_counts.refund_pending ?? 0
+  const stockProducts = stock.data ? groupStockAlerts(stock.data) : []
 
   return <div className="mx-auto flex max-w-screen-2xl flex-col gap-5 pb-8">
     <div className="flex flex-wrap items-start justify-between gap-4"><div><Heading level="h1">Home</Heading><Text size="small" className="mt-1 text-ui-fg-subtle">Sales, order progress and stock at a glance.</Text></div>
@@ -221,17 +229,13 @@ const MaxxReportsPage = () => {
           {data.top_products.length === 0 ? <Text size="small" className="block p-5 text-ui-fg-muted">No paid product sales in this period.</Text> : <div className="divide-y divide-ui-border-base">{data.top_products.slice(0, 5).map((item, index) => <div key={item.product_id} className="flex items-center justify-between gap-3 px-5 py-3">
             <div className="min-w-0"><Text size="small" weight="plus" className="truncate">{index + 1}. {item.title || item.product_id}</Text><Text size="small" className="text-ui-fg-muted">{item.quantity} sold</Text></div><Text size="small" weight="plus" className="shrink-0 tabular-nums">{money(item.revenue_mmk)}</Text></div>)}</div>}
         </Container>
-        <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Low stock watch</Heading><Text size="small" className="text-ui-fg-muted">5 or fewer available · current inventory</Text></div>
+        <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Low stock watch</Heading><Text size="small" className="text-ui-fg-muted">5 or fewer available · grouped by product</Text></div>
           {stock.error && <Text size="small" className="block p-5 text-ui-fg-error">Could not load stock levels.</Text>}
           {stock.isLoading && <Text size="small" className="block p-5">Loading stock…</Text>}
-          {stock.data && <><div className="border-b border-ui-border-base px-5 py-2"><Text size="small" weight="plus">By stock location · {stock.data.location_count} alerts</Text></div>
-            {stock.data.location_items.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No low stock at recorded locations.</Text>}
-            <div className="divide-y divide-ui-border-base">{stock.data.location_items.map((item) => <StockRow key={`${item.id}-${item.location_id}`} item={item} locationName={item.location_name || item.location_id} canOpen={canReadInventory} />)}</div>
-            {stock.data.location_count > stock.data.location_items.length && <Text size="small" className="block border-t border-ui-border-base px-5 py-2 text-ui-fg-muted">Showing {stock.data.location_items.length} of {stock.data.location_count} location alerts</Text>}
-            <div className="border-y border-ui-border-base px-5 py-2"><Text size="small" weight="plus">All locations combined · {stock.data.count} items</Text></div>
-            {stock.data.items.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No items below this total threshold.</Text>}
-            <div className="divide-y divide-ui-border-base">{stock.data.items.map((item) => <StockRow key={item.id} item={item} canOpen={canReadInventory} />)}</div>
-            {stock.data.count > stock.data.items.length && <Text size="small" className="block border-t border-ui-border-base px-5 py-3 text-ui-fg-muted">Showing {stock.data.items.length} of {stock.data.count} items</Text>}</>}
+          {stock.data && <><Text size="small" className="block border-b border-ui-border-base px-5 py-2 text-ui-fg-muted">{stock.data.count} low stock items across all locations · {stock.data.location_count} location alerts</Text>
+            {stockProducts.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No low stock alerts.</Text>}
+            <div className="divide-y divide-ui-border-base">{stockProducts.map((product) => <StockProductRow key={product.key} product={product} canOpen={canReadInventory} />)}</div>
+            {(stock.data.count > stock.data.items.length || stock.data.location_count > stock.data.location_items.length) && <Text size="small" className="block border-t border-ui-border-base px-5 py-3 text-ui-fg-muted">Showing the first {stock.data.items.length} low stock items and {stock.data.location_items.length} location alerts.</Text>}</>}
         </Container>
       </div>
       <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Voucher performance</Heading><Text size="small" className="text-ui-fg-muted">Most used codes in paid orders</Text></div>

@@ -12,7 +12,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return res.status(400).json({ code: "INVALID_LOW_STOCK_QUERY" })
   }
   const service = req.scope.resolve(Modules.INVENTORY)
-  type StockItem = { id: string; sku: string | null; product_name: string | null; variant_name: string | null; image_url: string | null; available_quantity: number }
+  type StockItem = { id: string; sku: string | null; product_id: string | null; product_name: string | null; variant_name: string | null; image_url: string | null; available_quantity: number }
   const items: StockItem[] = []
   const locationItems: Array<StockItem & { location_id: string; location_name: string | null }> = []
   let count = 0
@@ -37,7 +37,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
           if (Number.isFinite(quantity) && quantity <= threshold && level.location_id) {
             const inventoryItem = itemById.get(level.inventory_item_id)
             locationCount++
-            locationItems.push({ id: level.inventory_item_id, sku: inventoryItem?.sku ?? null, product_name: null, variant_name: null, image_url: null, available_quantity: quantity, location_id: level.location_id, location_name: null })
+            locationItems.push({ id: level.inventory_item_id, sku: inventoryItem?.sku ?? null, product_id: null, product_name: null, variant_name: null, image_url: null, available_quantity: quantity, location_id: level.location_id, location_name: null })
             locationItems.sort((a, b) => a.available_quantity - b.available_quantity || a.id.localeCompare(b.id))
             if (locationItems.length > limit) locationItems.pop()
           }
@@ -48,7 +48,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     for (const item of batch) {
       const available = availableById.get(item.id) ?? 0
       if (!Number.isFinite(available) || available > threshold) continue
-      if (count >= offset && items.length < limit) items.push({ id: item.id, sku: item.sku ?? null, product_name: null, variant_name: null, image_url: null, available_quantity: available })
+      if (count >= offset && items.length < limit) items.push({ id: item.id, sku: item.sku ?? null, product_id: null, product_name: null, variant_name: null, image_url: null, available_quantity: available })
       count++
     }
     if (batch.length < pageSize) break
@@ -57,12 +57,13 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
     const { data } = await query.graph({
       entity: "inventory_item",
-      fields: ["id", "variants.title", "variants.product.title", "variants.product.thumbnail", "variants.product.images.url"],
+      fields: ["id", "variants.title", "variants.product.id", "variants.product.title", "variants.product.thumbnail", "variants.product.images.url"],
       filters: { id: [...new Set([...items, ...locationItems].map((item) => item.id))] },
     })
     const names = new Map(data.map((item) => [item.id, item.variants?.[0]]))
     for (const item of [...items, ...locationItems]) {
       const variant = names.get(item.id)
+      item.product_id = variant?.product?.id ?? null
       item.product_name = variant?.product?.title ?? null
       item.variant_name = variant?.title && variant.title !== "Default Variant" ? variant.title : null
       item.image_url = variant?.product?.thumbnail || variant?.product?.images?.[0]?.url || null
