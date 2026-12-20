@@ -6,8 +6,10 @@ import { requireStaff } from "../helpers"
 
 export type ReportPayload = {
   generated_at: string
+  orders_loaded: number
   range: { from: string | null; to: string | null }
   sales: { order_count: number; paid_order_count: number; paid_total_mmk: number }
+  sales_trend: { interval: "day" | "month"; points: Array<{ date: string; paid_total_mmk: number; order_count: number }>; previous_paid_total_mmk: number | null }
   top_products: Array<{ product_id: string; title: string; quantity: number; revenue_mmk: number }>
   voucher_usage: Array<{ code: string; orders: number; discount_mmk: number }>
   order_status_counts: Record<string, number>
@@ -100,6 +102,19 @@ async function buildReportPayload(scope: MedusaRequest["scope"], cacheKey: strin
   const deliveryStatusCounts: Record<string, number> = {}
   const voucherUsage = new Map<string, { orders: number; discount_mmk: number }>()
   const productSales = new Map<string, { product_id: string; title: string; quantity: number; revenue_mmk: number }>()
+  const trendEnd = until ?? new Date()
+  const trendDays = since ? Math.floor((trendEnd.getTime() - since.getTime()) / 86_400_000) + 1 : Infinity
+  const trendInterval = trendDays <= 31 ? "day" : "month"
+  const lastTwelveMonths = new Date(Date.UTC(trendEnd.getUTCFullYear(), trendEnd.getUTCMonth() - 11, 1))
+  const trendStart = trendInterval === "day"
+    ? new Date(Date.UTC(since!.getUTCFullYear(), since!.getUTCMonth(), since!.getUTCDate()))
+    : since ? new Date(Math.max(Date.UTC(since.getUTCFullYear(), since.getUTCMonth(), 1), lastTwelveMonths.getTime())) : lastTwelveMonths
+  const trendEndDay = new Date(Date.UTC(trendEnd.getUTCFullYear(), trendEnd.getUTCMonth(), trendEnd.getUTCDate()))
+  const trend = new Map<string, { date: string; paid_total_mmk: number; order_count: number }>()
+  for (const day = new Date(trendStart); day <= trendEndDay; trendInterval === "day" ? day.setUTCDate(day.getUTCDate() + 1) : day.setUTCMonth(day.getUTCMonth() + 1)) {
+    const date = day.toISOString().slice(0, trendInterval === "day" ? 10 : 7)
+    trend.set(date, { date, paid_total_mmk: 0, order_count: 0 })
+  }
   let orderCount = 0
   let paidOrderCount = 0
   let paidTotalMmk = 0
@@ -118,6 +133,14 @@ async function buildReportPayload(scope: MedusaRequest["scope"], cacheKey: strin
     )
     for (const order of batch) {
       orderCount++
+      const createdAt = new Date(order.created_at)
+      if (!Number.isNaN(createdAt.getTime())) {
+        const bucket = trend.get(createdAt.toISOString().slice(0, trendInterval === "day" ? 10 : 7))
+        if (bucket) {
+          bucket.order_count++
+          if (order.payment_status === "paid") bucket.paid_total_mmk += Number(order.total_mmk)
+        }
+      }
       increment(orderStatusCounts, order.order_status)
       increment(paymentStatusCounts, order.payment_status)
       increment(deliveryStatusCounts, order.delivery_status)
@@ -160,7 +183,21 @@ async function buildReportPayload(scope: MedusaRequest["scope"], cacheKey: strin
     }
     if (batch.length < pageSize) break
   }
-  const payload = {
+  let previousPaidTotalMmk: number | null = null
+  if (since && trendDays >= 1 && trendDays <= 31) {
+    previousPaidTotalMmk = 0
+    const previousEnd = new Date(since.getTime() - 1)
+    const previousStart = new Date(previousEnd.getTime() - (trendEnd.getTime() - since.getTime()))
+    for (let skip = 0; ; skip += pageSize) {
+      const batch = await service.listMaxxOrders(
+        { created_at: { $gte: previousStart, $lte: previousEnd } },
+        { take: pageSize, skip, select: ["payment_status", "total_mmk"], order: { created_at: "DESC", id: "DESC" } }
+      )
+      for (const order of batch) if (order.payment_status === "paid") previousPaidTotalMmk += Number(order.total_mmk)
+      if (batch.length < pageSize) break
+    }
+  }
+  const payload: ReportPayload = {
     generated_at: new Date().toISOString(),
     orders_loaded: orderCount,
     order_status_counts: orderStatusCounts,
@@ -172,6 +209,7 @@ async function buildReportPayload(scope: MedusaRequest["scope"], cacheKey: strin
       paid_order_count: paidOrderCount,
       paid_total_mmk: paidTotalMmk,
     },
+    sales_trend: { interval: trendInterval, points: [...trend.values()], previous_paid_total_mmk: previousPaidTotalMmk },
     top_products: [...productSales.values()].sort((a, b) => b.quantity - a.quantity).slice(0, 20),
     voucher_usage: [...voucherUsage.entries()].map(([code, usage]) => ({ code, ...usage }))
       .sort((a, b) => b.orders - a.orders).slice(0, 20),

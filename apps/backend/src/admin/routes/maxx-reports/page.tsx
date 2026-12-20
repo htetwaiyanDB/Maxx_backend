@@ -12,6 +12,7 @@ import { useMaxxExport } from "../../lib/use-maxx-export"
 type Report = {
   generated_at: string
   sales: { order_count: number; paid_order_count: number; paid_total_mmk: number }
+  sales_trend: { interval: "day" | "month"; points: Array<{ date: string; paid_total_mmk: number; order_count: number }>; previous_paid_total_mmk: number | null }
   top_products: Array<{ product_id: string; title: string; quantity: number; revenue_mmk: number }>
   voucher_usage: Array<{ code: string; orders: number; discount_mmk: number }>
   order_status_counts: Record<string, number>
@@ -19,9 +20,17 @@ type Report = {
   delivery_status_counts: Record<string, number>
   delivery_performance: { delivered_count: number; failed_count: number; average_dispatch_to_delivery_hours: number | null }
 }
-type LowStock = { items: Array<{ id: string; sku: string | null; product_name: string | null; variant_name: string | null; image_url: string | null; available_quantity: number }>; count: number }
+type StockItem = { id: string; sku: string | null; product_name: string | null; variant_name: string | null; image_url: string | null; available_quantity: number }
+type LowStock = { items: StockItem[]; count: number; location_items: Array<StockItem & { location_id: string; location_name: string | null }>; location_count: number }
 type RecentOrder = { id: string; display_id: string; customer_name: string; order_status: string; payment_status: string; delivery_status: string; total_mmk: number; created_at: string | null }
 type OrderPage = { orders: RecentOrder[]; count: number }
+type ActionGroup = { key: string; title: string; description: string; count: number; orders: RecentOrder[] }
+
+const actionFilters = [
+  { key: "payment", title: "Check payments", description: "Oldest transfer checks first", query: "payment_status=verification_pending,payment_rejected" },
+  { key: "dispatch", title: "Ready to dispatch", description: "Packed orders awaiting dispatch", query: "order_status=packed" },
+  { key: "refund", title: "Resolve refunds", description: "Refund requests awaiting a decision", query: "payment_status=refund_pending" },
+]
 
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
 const money = (amount: number) => `${new Intl.NumberFormat("en-US").format(amount)} MMK`
@@ -76,6 +85,24 @@ function Metric({ label, value, detail }: { label: string; value: string; detail
     <div><Heading level="h2" className="text-2xl tabular-nums">{value}</Heading><Text size="small" className="mt-1 text-ui-fg-muted">{detail}</Text></div></Container>
 }
 
+function SalesTrend({ trend }: { trend: Report["sales_trend"] }) {
+  const maximum = Math.max(0, ...trend.points.map((point) => point.paid_total_mmk))
+  const total = trend.points.reduce((sum, point) => sum + point.paid_total_mmk, 0)
+  const change = trend.previous_paid_total_mmk && trend.previous_paid_total_mmk > 0
+    ? Math.round((total - trend.previous_paid_total_mmk) / trend.previous_paid_total_mmk * 100)
+    : null
+  const formatTick = (date: string) => new Date(`${date.length === 7 ? `${date}-01` : date}T00:00:00Z`)
+    .toLocaleDateString("en-GB", { month: "short", ...(trend.interval === "day" ? { day: "numeric" as const } : {}) })
+  return <Container className="p-5">
+    <div className="flex flex-wrap items-start justify-between gap-3"><div><Heading level="h2">Sales trend</Heading><Text size="small" className="text-ui-fg-muted">Paid revenue by {trend.interval}{trend.interval === "month" ? " · up to 12 months in the selected period" : " in the selected period"}</Text></div><div className="text-right"><Text size="small" weight="plus" className="block">{money(total)} shown</Text>{trend.previous_paid_total_mmk !== null && <Text size="small" className="block text-ui-fg-muted">Previous same-length period: {money(trend.previous_paid_total_mmk)}{change !== null ? ` · ${change > 0 ? "+" : ""}${change}%` : ""}</Text>}</div></div>
+    {maximum === 0 ? <Text size="small" className="block py-8 text-ui-fg-muted">No paid sales in the displayed dates.</Text> : <div className="mt-6" role="img" aria-label={`Paid revenue trend, ${trend.points.length} ${trend.interval === "day" ? "daily" : "monthly"} periods, ${money(total)} shown`}>
+      <div className="flex h-40 items-end gap-1 border-b border-ui-border-base" aria-hidden="true">{trend.points.map((point) => <div key={point.date} className="group relative flex h-full min-w-0 flex-1 items-end" title={`${point.date}: ${money(point.paid_total_mmk)}, ${point.order_count} orders`}><div className="w-full rounded-t bg-[#e50914] transition-opacity group-hover:opacity-75" style={{ height: `${point.paid_total_mmk ? Math.max(4, point.paid_total_mmk / maximum * 100) : 0}%` }} /></div>)}</div>
+      <div className="mt-2 flex justify-between text-xs text-ui-fg-muted"><span>{formatTick(trend.points[0].date)}</span><span>{formatTick(trend.points[trend.points.length - 1].date)}</span></div>
+    </div>}
+    <ul className="sr-only">{trend.points.map((point) => <li key={point.date}>{point.date}: {money(point.paid_total_mmk)}, {point.order_count} orders</li>)}</ul>
+  </Container>
+}
+
 function StockPhoto({ src }: { src: string | null }) {
   const [failed, setFailed] = useState(false)
   return <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-ui-border-base bg-ui-bg-subtle">
@@ -85,12 +112,20 @@ function StockPhoto({ src }: { src: string | null }) {
   </div>
 }
 
+function StockRow({ item, locationName, canOpen }: { item: StockItem; locationName?: string | null; canOpen: boolean }) {
+  const content = <><StockPhoto key={item.image_url} src={item.image_url} /><div className="min-w-0 flex-1"><Text size="small" weight="plus" className="block truncate">{item.product_name || item.sku || item.id}</Text><Text size="small" className="block truncate text-ui-fg-muted">{[item.variant_name, locationName].filter(Boolean).join(" · ") || "All locations"}</Text></div><Badge size="xsmall" color={item.available_quantity <= 0 ? "red" : "orange"}>{item.available_quantity} available</Badge></>
+  return canOpen
+    ? <Link to={`/inventory/${item.id}`} className="flex items-center gap-3 px-5 py-3 hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus">{content}</Link>
+    : <div className="flex items-center gap-3 px-5 py-3">{content}</div>
+}
+
 export const config = defineRouteConfig({ label: "Home", icon: ChartBar, rank: -1 })
 
 const MaxxReportsPage = () => {
   const exportFile = useMaxxExport()
   const canExport = useCustomRbacAccess("reports:write")
   const canReadOrders = useCustomRbacAccess("orders:read")
+  const canReadInventory = useCustomRbacAccess("inventory-items:read")
   const [fromInput, setFromInput] = useState("")
   const [toInput, setToInput] = useState("")
   const [range, setRange] = useState({ from: "", to: "" })
@@ -106,6 +141,15 @@ const MaxxReportsPage = () => {
   const report = useQuery({ queryKey: ["maxx-reports", range.from, range.to], queryFn: () => sdk.client.fetch<Report>(`/admin/maxx/reports${query ? `?${query}` : ""}`), placeholderData: keepPreviousData, staleTime: 30_000 })
   const stock = useQuery({ queryKey: ["maxx-home-low-stock"], queryFn: () => sdk.client.fetch<LowStock>("/admin/maxx/reports/low-stock?threshold=5&limit=5&offset=0"), staleTime: 15_000 })
   const recent = useQuery({ queryKey: ["maxx-home-recent-orders", range.from, range.to], queryFn: () => sdk.client.fetch<OrderPage>(`/admin/maxx/orders?${orderParams}`), enabled: canReadOrders, staleTime: 10_000 })
+  const actions = useQuery({
+    queryKey: ["maxx-home-actions"],
+    queryFn: async (): Promise<ActionGroup[]> => Promise.all(actionFilters.map(async (group) => {
+      const page = await sdk.client.fetch<OrderPage>(`/admin/maxx/orders?limit=3&sort=oldest&${group.query}`)
+      return { key: group.key, title: group.title, description: group.description, count: page.count, orders: page.orders }
+    })),
+    enabled: canReadOrders,
+    staleTime: 10_000,
+  })
 
   function selectPeriod(value: "all" | "7" | "30") {
     setPeriod(value)
@@ -124,7 +168,7 @@ const MaxxReportsPage = () => {
   return <div className="mx-auto flex max-w-screen-2xl flex-col gap-5 pb-8">
     <div className="flex flex-wrap items-start justify-between gap-4"><div><Heading level="h1">Home</Heading><Text size="small" className="mt-1 text-ui-fg-subtle">Sales, order progress and stock at a glance.</Text></div>
       <div className="flex items-center gap-2"><Text size="small" className="min-w-40 text-right text-ui-fg-muted" role="status" aria-live="polite">{updatingPeriod ? "Updating selected period…" : data ? `Updated ${formatDate(data.generated_at)}` : ""}</Text>
-        <Button size="small" variant="secondary" isLoading={report.isFetching || stock.isFetching || recent.isFetching} onClick={() => { void report.refetch(); void stock.refetch(); if (canReadOrders) void recent.refetch() }}>Refresh</Button></div></div>
+        <Button size="small" variant="secondary" isLoading={report.isFetching || stock.isFetching || recent.isFetching || actions.isFetching} onClick={() => { void report.refetch(); void stock.refetch(); if (canReadOrders) { void recent.refetch(); void actions.refetch() } }}>Refresh</Button></div></div>
     <Container className="flex flex-col gap-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><Text weight="plus">Reporting period</Text><Text size="small" className="text-ui-fg-muted">Sales, order metrics, chart and latest orders use this period. Stock shows current inventory.</Text></div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick reporting periods">{(["7", "30", "all"] as const).map((value) => <Button key={value} size="small" variant="transparent" data-maxx-period aria-pressed={period === value} onClick={() => selectPeriod(value)}>{value === "all" ? "All time" : `Last ${value} days`}</Button>)}</div></div>
@@ -134,6 +178,13 @@ const MaxxReportsPage = () => {
         <Button size="small" variant="transparent" onClick={() => selectPeriod("all")}>Clear</Button></div>
       {invalidRange && <Text size="small" className="text-ui-fg-error" role="alert">The end date must be on or after the start date.</Text>}
     </Container>
+    {canReadOrders && <section aria-label="Orders needing action"><div className="mb-3 flex items-center justify-between"><div><Heading level="h2">Needs action now</Heading><Text size="small" className="text-ui-fg-muted">Current work queue · independent of the reporting period</Text></div><Button size="small" variant="transparent" asChild><Link to="/maxx-orders">All orders</Link></Button></div>
+      {actions.error && <Alert variant="error">Could not load the work queue. Select Refresh to try again.</Alert>}
+      {actions.isLoading && <Container className="p-5"><Text size="small">Loading work queue…</Text></Container>}
+      {actions.data && <div className="grid gap-3 lg:grid-cols-3">{actions.data.map((group) => <Container key={group.key} className="p-0"><div className="flex items-start justify-between gap-3 border-b border-ui-border-base px-4 py-3"><div><Text weight="plus">{group.title}</Text><Text size="small" className="block text-ui-fg-muted">{group.description}</Text></div><Badge color={group.count ? "orange" : "green"} size="small">{group.count}</Badge></div>
+        {group.orders.length ? <div className="divide-y divide-ui-border-base">{group.orders.map((order) => <Link key={order.id} to={`/maxx-orders/${order.id}`} className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus"><div className="min-w-0"><Text size="small" weight="plus" className="block truncate">{order.display_id}</Text><Text size="small" className="block truncate text-ui-fg-muted">{order.customer_name || "Customer"} · {formatDate(order.created_at)}</Text></div><Text size="small" className="shrink-0 text-ui-fg-muted">Open</Text></Link>)}</div> : <Text size="small" className="block px-4 py-5 text-ui-fg-muted">Nothing waiting</Text>}
+        {group.count > group.orders.length && <Text size="small" className="block border-t border-ui-border-base px-4 py-2 text-ui-fg-muted">+{group.count - group.orders.length} more in Orders</Text>}</Container>)}</div>}
+    </section>}
     {report.error && <Alert variant="error">Could not load the report. Select Refresh to try again.</Alert>}
     {report.isLoading && <Container className="p-6"><Text>Loading dashboard…</Text></Container>}
     {data && <div className={`flex flex-col gap-5 transition-opacity duration-200 motion-reduce:transition-none ${updatingPeriod ? "opacity-60" : "opacity-100"}`} aria-busy={updatingPeriod}>
@@ -141,13 +192,14 @@ const MaxxReportsPage = () => {
         <Metric label="Paid revenue" value={money(data.sales.paid_total_mmk)} detail={`${data.sales.paid_order_count} paid orders`} />
         <Metric label="Orders placed" value={String(data.sales.order_count)} detail="In selected period" />
         <Metric label="Delivered" value={String(data.delivery_performance.delivered_count)} detail={`${data.delivery_performance.failed_count} failed deliveries`} />
-        <Metric label="Current low stock" value={stock.data ? String(stock.data.count) : "—"} detail="Items with 5 or fewer available" />
+        <Metric label="Low stock totals" value={stock.data ? String(stock.data.count) : "—"} detail="Across all locations · see location alerts below" />
       </div>
       <div className="grid gap-3 lg:grid-cols-3">
-        <Metric label="Payment checks" value={String(paymentChecks)} detail="Verification pending or rejected" />
-        <Metric label="Ready to dispatch" value={String(readyToShip)} detail="Packed orders" />
-        <Metric label="Refunds pending" value={String(refunds)} detail="Awaiting resolution" />
+        <Metric label="Payment checks" value={String(paymentChecks)} detail="In selected period · pending or rejected" />
+        <Metric label="Ready to dispatch" value={String(readyToShip)} detail="In selected period · packed orders" />
+        <Metric label="Refunds pending" value={String(refunds)} detail="In selected period · awaiting resolution" />
       </div>
+      <SalesTrend trend={data.sales_trend} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
         <Container className="p-0"><div className="flex items-center justify-between border-b border-ui-border-base px-5 py-4"><div><Heading level="h2">Latest orders</Heading><Text size="small" className="text-ui-fg-muted">Five most recent orders in selected period</Text></div>{canReadOrders && <Button size="small" variant="transparent" asChild><Link to="/maxx-orders">All orders</Link></Button>}</div>
           {!canReadOrders && <Text size="small" className="block p-5 text-ui-fg-muted">Order access is required to view recent orders.</Text>}
@@ -169,12 +221,17 @@ const MaxxReportsPage = () => {
           {data.top_products.length === 0 ? <Text size="small" className="block p-5 text-ui-fg-muted">No paid product sales in this period.</Text> : <div className="divide-y divide-ui-border-base">{data.top_products.slice(0, 5).map((item, index) => <div key={item.product_id} className="flex items-center justify-between gap-3 px-5 py-3">
             <div className="min-w-0"><Text size="small" weight="plus" className="truncate">{index + 1}. {item.title || item.product_id}</Text><Text size="small" className="text-ui-fg-muted">{item.quantity} sold</Text></div><Text size="small" weight="plus" className="shrink-0 tabular-nums">{money(item.revenue_mmk)}</Text></div>)}</div>}
         </Container>
-        <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Low stock watch</Heading><Text size="small" className="text-ui-fg-muted">5 or fewer available · all stock locations</Text></div>
+        <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Low stock watch</Heading><Text size="small" className="text-ui-fg-muted">5 or fewer available · current inventory</Text></div>
           {stock.error && <Text size="small" className="block p-5 text-ui-fg-error">Could not load stock levels.</Text>}
           {stock.isLoading && <Text size="small" className="block p-5">Loading stock…</Text>}
-          {stock.data?.items.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No items below this threshold.</Text>}
-          <div className="divide-y divide-ui-border-base">{stock.data?.items.map((item) => <div key={item.id} className="flex items-center gap-3 px-5 py-3"><StockPhoto key={item.image_url} src={item.image_url} /><div className="min-w-0 flex-1"><Text size="small" weight="plus" className="block truncate">{item.product_name || item.sku || item.id}</Text>{item.product_name && item.variant_name && <Text size="small" className="block truncate text-ui-fg-muted">{item.variant_name}</Text>}</div><Badge size="xsmall" color={item.available_quantity <= 0 ? "red" : "orange"}>{item.available_quantity} available</Badge></div>)}</div>
-          {(stock.data?.count ?? 0) > 5 && <Text size="small" className="block border-t border-ui-border-base px-5 py-3 text-ui-fg-muted">Showing 5 of {stock.data?.count} items</Text>}
+          {stock.data && <><div className="border-b border-ui-border-base px-5 py-2"><Text size="small" weight="plus">By stock location · {stock.data.location_count} alerts</Text></div>
+            {stock.data.location_items.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No low stock at recorded locations.</Text>}
+            <div className="divide-y divide-ui-border-base">{stock.data.location_items.map((item) => <StockRow key={`${item.id}-${item.location_id}`} item={item} locationName={item.location_name || item.location_id} canOpen={canReadInventory} />)}</div>
+            {stock.data.location_count > stock.data.location_items.length && <Text size="small" className="block border-t border-ui-border-base px-5 py-2 text-ui-fg-muted">Showing {stock.data.location_items.length} of {stock.data.location_count} location alerts</Text>}
+            <div className="border-y border-ui-border-base px-5 py-2"><Text size="small" weight="plus">All locations combined · {stock.data.count} items</Text></div>
+            {stock.data.items.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No items below this total threshold.</Text>}
+            <div className="divide-y divide-ui-border-base">{stock.data.items.map((item) => <StockRow key={item.id} item={item} canOpen={canReadInventory} />)}</div>
+            {stock.data.count > stock.data.items.length && <Text size="small" className="block border-t border-ui-border-base px-5 py-3 text-ui-fg-muted">Showing {stock.data.items.length} of {stock.data.count} items</Text>}</>}
         </Container>
       </div>
       <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Voucher performance</Heading><Text size="small" className="text-ui-fg-muted">Most used codes in paid orders</Text></div>
