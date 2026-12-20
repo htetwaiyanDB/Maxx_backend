@@ -19,7 +19,7 @@ type Report = {
   delivery_status_counts: Record<string, number>
   delivery_performance: { delivered_count: number; failed_count: number; average_dispatch_to_delivery_hours: number | null }
 }
-type LowStock = { items: Array<{ id: string; sku: string | null; product_name: string | null; variant_name: string | null; available_quantity: number }>; count: number }
+type LowStock = { items: Array<{ id: string; sku: string | null; product_name: string | null; variant_name: string | null; image_url: string | null; available_quantity: number }>; count: number }
 type RecentOrder = { id: string; display_id: string; customer_name: string; order_status: string; payment_status: string; delivery_status: string; total_mmk: number; created_at: string | null }
 type OrderPage = { orders: RecentOrder[]; count: number }
 
@@ -74,6 +74,15 @@ function StatusChart({ counts }: { counts: Record<string, number> }) {
 function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
   return <Container className="flex min-h-28 flex-col justify-between gap-3 p-5"><Text size="small" className="text-ui-fg-subtle">{label}</Text>
     <div><Heading level="h2" className="text-2xl tabular-nums">{value}</Heading><Text size="small" className="mt-1 text-ui-fg-muted">{detail}</Text></div></Container>
+}
+
+function StockPhoto({ src }: { src: string | null }) {
+  const [failed, setFailed] = useState(false)
+  return <div className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-md border border-ui-border-base bg-ui-bg-subtle">
+    {src && !failed
+      ? <img src={src} alt="" loading="lazy" className="size-full object-cover" onError={() => setFailed(true)} />
+      : <span className="text-[10px] text-ui-fg-muted">No photo</span>}
+  </div>
 }
 
 export const config = defineRouteConfig({ label: "Home", icon: ChartBar, rank: -1 })
@@ -164,7 +173,7 @@ const MaxxReportsPage = () => {
           {stock.error && <Text size="small" className="block p-5 text-ui-fg-error">Could not load stock levels.</Text>}
           {stock.isLoading && <Text size="small" className="block p-5">Loading stock…</Text>}
           {stock.data?.items.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No items below this threshold.</Text>}
-          <div className="divide-y divide-ui-border-base">{stock.data?.items.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 px-5 py-3"><div className="min-w-0"><Text size="small" weight="plus" className="block truncate">{item.product_name || item.sku || item.id}</Text>{item.product_name && item.variant_name && <Text size="small" className="block truncate text-ui-fg-muted">{item.variant_name}</Text>}</div><Badge size="xsmall" color={item.available_quantity <= 0 ? "red" : "orange"}>{item.available_quantity} available</Badge></div>)}</div>
+          <div className="divide-y divide-ui-border-base">{stock.data?.items.map((item) => <div key={item.id} className="flex items-center gap-3 px-5 py-3"><StockPhoto key={item.image_url} src={item.image_url} /><div className="min-w-0 flex-1"><Text size="small" weight="plus" className="block truncate">{item.product_name || item.sku || item.id}</Text>{item.product_name && item.variant_name && <Text size="small" className="block truncate text-ui-fg-muted">{item.variant_name}</Text>}</div><Badge size="xsmall" color={item.available_quantity <= 0 ? "red" : "orange"}>{item.available_quantity} available</Badge></div>)}</div>
           {(stock.data?.count ?? 0) > 5 && <Text size="small" className="block border-t border-ui-border-base px-5 py-3 text-ui-fg-muted">Showing 5 of {stock.data?.count} items</Text>}
         </Container>
       </div>
