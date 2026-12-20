@@ -1,5 +1,5 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
-import { Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { requireStaff } from "../../helpers"
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
@@ -12,7 +12,7 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     return res.status(400).json({ code: "INVALID_LOW_STOCK_QUERY" })
   }
   const service = req.scope.resolve(Modules.INVENTORY)
-  const items: Array<{ id: string; sku: string | null; available_quantity: number }> = []
+  const items: Array<{ id: string; sku: string | null; product_name: string | null; variant_name: string | null; available_quantity: number }> = []
   let count = 0
   const pageSize = 200
   for (let skip = 0; ; skip += pageSize) {
@@ -37,10 +37,24 @@ export async function GET(req: MedusaRequest, res: MedusaResponse) {
     for (const item of batch) {
       const available = availableById.get(item.id) ?? 0
       if (!Number.isFinite(available) || available > threshold) continue
-      if (count >= offset && items.length < limit) items.push({ id: item.id, sku: item.sku ?? null, available_quantity: available })
+      if (count >= offset && items.length < limit) items.push({ id: item.id, sku: item.sku ?? null, product_name: null, variant_name: null, available_quantity: available })
       count++
     }
     if (batch.length < pageSize) break
+  }
+  if (items.length) {
+    const query = req.scope.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "inventory_item",
+      fields: ["id", "variants.title", "variants.product.title"],
+      filters: { id: items.map((item) => item.id) },
+    })
+    const names = new Map(data.map((item) => [item.id, item.variants?.[0]]))
+    for (const item of items) {
+      const variant = names.get(item.id)
+      item.product_name = variant?.product?.title ?? null
+      item.variant_name = variant?.title && variant.title !== "Default Variant" ? variant.title : null
+    }
   }
   res.json({ items, count, limit, offset, threshold })
 }
