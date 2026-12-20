@@ -49,7 +49,9 @@ const dashboardResources: Record<string, string> = {
   "tax-rates": "tax_rate",
   "tax-regions": "tax_region",
   "translations": "translation",
-  "uploads": "upload",
+  // The dashboard guards the product media picker with `file:create`.
+  // Upload requests still use the `/admin/uploads` API and `uploads:write`.
+  "uploads": "file",
   "users": "user",
   "views": "view",
   "workflows-executions": "workflow_execution",

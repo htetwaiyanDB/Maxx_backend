@@ -96,7 +96,17 @@ describe("Admin feature permissions", () => {
     expect(native.has("order:create")).toBe(true)
     expect(native.has("product:delete")).toBe(true)
     expect(native.has("inventory_item:read")).toBe(true)
+    expect(native.has("file:create")).toBe(true)
     expect(native.has("rbac:manage")).toBe(true)
+  })
+
+  it("shows the media upload control only to roles allowed to upload files", () => {
+    const allowed = new Set(dashboardPermissionsForAccess(["uploads:write"], false))
+    const readOnly = new Set(dashboardPermissionsForAccess(["uploads:read"], false))
+
+    expect(allowed.has("file:create")).toBe(true)
+    expect(readOnly.has("file:create")).toBe(false)
+    expect(adminPermissionForRequest("/admin/uploads", "POST")).toBe("uploads:write")
   })
 
   it("does not turn read access into write access across any feature", () => {
