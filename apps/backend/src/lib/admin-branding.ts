@@ -433,8 +433,44 @@ const BRAND_NAV_CSS = `
   }
 `
 
+const HOME_PERIOD_CSS = `
+  button[data-maxx-period] {
+    min-height: 36px;
+    padding-inline: 12px;
+    cursor: pointer;
+    border: 1px solid var(--border-base);
+    background: var(--bg-base) !important;
+    color: var(--fg-base) !important;
+    box-shadow: none;
+    transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  button[data-maxx-period]:hover {
+    border-color: var(--border-interactive);
+    background: var(--bg-highlight-hover) !important;
+  }
+
+  button[data-maxx-period][aria-pressed="true"] {
+    border-color: var(--border-interactive);
+    background: var(--bg-interactive) !important;
+    color: #FFFFFF !important;
+  }
+
+  button[data-maxx-period][aria-pressed="true"]:hover {
+    background: ${RED_HOVER} !important;
+  }
+
+  button[data-maxx-period]:focus-visible {
+    box-shadow: var(--borders-interactive-with-focus) !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    button[data-maxx-period] { transition: none; }
+  }
+`
+
 const brandingCss = (logo: string, mark: string) =>
-  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + LOGIN_LOGO_CSS + LOGIN_FORM_CSS + FORM_MODAL_CSS
+  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + HOME_PERIOD_CSS + LOGIN_LOGO_CSS + LOGIN_FORM_CSS + FORM_MODAL_CSS
 
 /**
  * Runs in the browser before the dashboard mounts. Watches only the head for

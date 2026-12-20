@@ -17,6 +17,7 @@ export type ReportPayload = {
 }
 
 const reportCache = new Map<string, { expiresAt: number; payload: ReportPayload }>()
+const pendingReports = new Map<string, Promise<ReportPayload>>()
 
 export async function sendExcel(res: MedusaResponse, report: ReportPayload) {
   res.setHeader("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
@@ -79,7 +80,19 @@ export async function getReportPayload(scope: MedusaRequest["scope"], since?: Da
   const cacheKey = `${since?.toISOString() ?? ""}:${until?.toISOString() ?? ""}`
   const cached = reportCache.get(cacheKey)
   if (cached && cached.expiresAt > Date.now()) return cached.payload
+  const pending = pendingReports.get(cacheKey)
+  if (pending) return pending
 
+  const request = buildReportPayload(scope, cacheKey, since, until)
+  pendingReports.set(cacheKey, request)
+  try {
+    return await request
+  } finally {
+    pendingReports.delete(cacheKey)
+  }
+}
+
+async function buildReportPayload(scope: MedusaRequest["scope"], cacheKey: string, since?: Date, until?: Date): Promise<ReportPayload> {
   const service = scope.resolve(MAXX_MODULE)
   const pageSize = 500
   const orderStatusCounts: Record<string, number> = {}

@@ -1,6 +1,6 @@
 import Medusa from "@medusajs/js-sdk"
 import { Alert, Button, Container, Drawer, Heading, Input, Label, Select, Switch, Table, Text } from "@medusajs/ui"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { useCustomRbacAccess } from "../lib/use-custom-rbac-access"
@@ -117,10 +117,12 @@ export function MaxxMerchandisingPage({ kind }: { kind: Kind }) {
   const [formError, setFormError] = useState("")
   const [historyVoucher, setHistoryVoucher] = useState<{ id: string; code: string } | null>(null)
   const [historyOffset, setHistoryOffset] = useState(0)
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isFetching, isPlaceholderData, error } = useQuery({
     queryKey: ["maxx-merchandising", kind, offset],
     queryFn: () => sdk.client.fetch<{ items: Item[]; count: number }>(`${settings.path}?limit=30&offset=${offset}`),
     enabled: canRead,
+    placeholderData: keepPreviousData,
+    staleTime: 10_000,
   })
   const history = useQuery({
     queryKey: ["maxx-voucher-redemptions", historyVoucher?.id, historyOffset],
@@ -128,6 +130,7 @@ export function MaxxMerchandisingPage({ kind }: { kind: Kind }) {
       `/admin/maxx/vouchers/${encodeURIComponent(historyVoucher!.id)}/redemptions?limit=20&offset=${historyOffset}`
     ),
     enabled: kind === "voucher" && canRead && Boolean(historyVoucher),
+    staleTime: 10_000,
   })
   const save = useMutation({
     mutationFn: (payload: Record<string, unknown>) => sdk.client.fetch(
@@ -164,7 +167,8 @@ export function MaxxMerchandisingPage({ kind }: { kind: Kind }) {
       </div>
       {error && <Alert variant="error" className="m-6">Could not load {settings.title.toLowerCase()}.</Alert>}
       {isLoading && <Text className="p-6">Loading...</Text>}
-      {data && <>
+      {isPlaceholderData && isFetching && <Text size="small" role="status" className="px-6 pt-3 text-ui-fg-muted">Updating {settings.title.toLowerCase()}…</Text>}
+      {data && <div aria-busy={isPlaceholderData && isFetching} className={`transition-opacity duration-200 motion-reduce:transition-none ${isPlaceholderData && isFetching ? "opacity-60" : "opacity-100"}`}>
         <Table>
           <Table.Header><Table.Row><Table.HeaderCell>Name</Table.HeaderCell><Table.HeaderCell>Details</Table.HeaderCell><Table.HeaderCell>State</Table.HeaderCell><Table.HeaderCell>Actions</Table.HeaderCell></Table.Row></Table.Header>
           <Table.Body>{data.items.map((item) => <Table.Row key={item.id}>
@@ -178,10 +182,10 @@ export function MaxxMerchandisingPage({ kind }: { kind: Kind }) {
           </Table.Row>)}</Table.Body>
         </Table>
         <div className="flex items-center justify-between px-6 py-4"><Text size="small">{data.count} total</Text>
-          <div className="flex gap-2"><Button size="small" variant="secondary" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 30))}>Previous</Button>
-            <Button size="small" variant="secondary" disabled={offset + 30 >= data.count} onClick={() => setOffset(offset + 30)}>Next</Button></div>
+          <div className="flex gap-2"><Button size="small" variant="secondary" disabled={offset === 0 || isFetching} onClick={() => setOffset(Math.max(0, offset - 30))}>Previous</Button>
+            <Button size="small" variant="secondary" disabled={offset + 30 >= data.count || isFetching} onClick={() => setOffset(offset + 30)}>Next</Button></div>
         </div>
-      </>}
+      </div>}
       <Drawer open={open} onOpenChange={setOpen}>
         <Drawer.Content>
           <Drawer.Header><Drawer.Title>{editing ? `Edit ${settings.title}` : `Create ${settings.title}`}</Drawer.Title></Drawer.Header>

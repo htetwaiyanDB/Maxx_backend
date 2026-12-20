@@ -199,6 +199,7 @@ const MaxxOrderDetailPage = () => {
     queryKey: ["maxx-order", id],
     queryFn: () => fetchMaxxOrderDetail(id),
     enabled: Boolean(id),
+    staleTime: 10_000,
   })
 
   const errorCode = error instanceof Error ? error.message : null

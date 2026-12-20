@@ -287,6 +287,7 @@ const MaxxOrdersPage = () => {
     queryKey: ["maxx-orders", queryString],
     queryFn: () => fetchOrders(new URLSearchParams(queryString)),
     placeholderData: keepPreviousData,
+    staleTime: 10_000,
   })
 
   const table = useDataTable({
