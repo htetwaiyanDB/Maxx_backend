@@ -1,83 +1,179 @@
 import { defineRouteConfig } from "@medusajs/admin-sdk"
 import { ChartBar } from "@medusajs/icons"
 import Medusa from "@medusajs/js-sdk"
-import { Alert, Button, Container, Heading, Input, Label, Table, Text } from "@medusajs/ui"
+import { Alert, Badge, Button, Container, Heading, Input, Label, Text } from "@medusajs/ui"
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
-import { useMaxxExport } from "../../lib/use-maxx-export"
+import { Link } from "react-router-dom"
+import { BADGE_COLORS, DELIVERY_STATUS_LABELS, ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS, labelFor } from "../../lib/maxx-order-labels"
 import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
+import { useMaxxExport } from "../../lib/use-maxx-export"
 
 type Report = {
+  generated_at: string
   sales: { order_count: number; paid_order_count: number; paid_total_mmk: number }
   top_products: Array<{ product_id: string; title: string; quantity: number; revenue_mmk: number }>
   voucher_usage: Array<{ code: string; orders: number; discount_mmk: number }>
+  order_status_counts: Record<string, number>
+  payment_status_counts: Record<string, number>
+  delivery_status_counts: Record<string, number>
   delivery_performance: { delivered_count: number; failed_count: number; average_dispatch_to_delivery_hours: number | null }
 }
 type LowStock = { items: Array<{ id: string; sku: string | null; available_quantity: number }>; count: number }
+type RecentOrder = { id: string; display_id: string; customer_name: string; order_status: string; payment_status: string; delivery_status: string; total_mmk: number; created_at: string | null }
+type OrderPage = { orders: RecentOrder[]; count: number }
+
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
+const money = (amount: number) => `${new Intl.NumberFormat("en-US").format(amount)} MMK`
+const isoDay = (date: Date) => date.toISOString().slice(0, 10)
+const daysAgo = (days: number) => { const date = new Date(); date.setUTCDate(date.getUTCDate() - days); return isoDay(date) }
+const formatDate = (value: string | null) => {
+  if (!value) return "—"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
+}
+
+const statusGroups = [
+  { label: "Needs attention", keys: ["pending", "awaiting_customer_confirmation", "awaiting_payment"], color: "#e50914" },
+  { label: "Preparing", keys: ["confirmed", "preparing", "packed"], color: "#d97706" },
+  { label: "In delivery", keys: ["dispatched"], color: "#2563eb" },
+  { label: "Completed", keys: ["completed"], color: "#059669" },
+  { label: "Closed", keys: ["cancelled", "expired", "returned"], color: "#64748b" },
+]
+
+function StatusChart({ counts }: { counts: Record<string, number> }) {
+  const groups = statusGroups.map((group) => ({ ...group, count: group.keys.reduce((sum, key) => sum + (counts[key] ?? 0), 0) }))
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0)
+  const known = groups.reduce((sum, group) => sum + group.count, 0)
+  const slices = [...groups, ...(total > known ? [{ label: "Other", count: total - known, color: "#7c3aed" }] : [])]
+  const circumference = 2 * Math.PI * 54
+  let start = 0
+  return <div className="flex flex-col items-center gap-6 sm:flex-row">
+    <div className="relative size-44 shrink-0" role="img" aria-label={`Order status distribution, ${total} orders`}>
+      <svg viewBox="0 0 144 144" className="size-full" aria-hidden="true">
+        <circle cx="72" cy="72" r="54" fill="none" stroke="var(--border-base)" strokeWidth="17" />
+        {total > 0 && slices.filter((slice) => slice.count > 0).map((slice) => {
+          const length = slice.count / total * circumference
+          const offset = start
+          start += length
+          return <circle key={slice.label} cx="72" cy="72" r="54" fill="none" stroke={slice.color} strokeWidth="17"
+            strokeDasharray={`${Math.max(0, length - 2)} ${circumference}`} strokeDashoffset={-offset} transform="rotate(-90 72 72)" />
+        })}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center"><Text size="small" className="text-ui-fg-subtle">Orders</Text><Heading level="h3" className="text-2xl tabular-nums">{total}</Heading></div>
+    </div>
+    <div className="grid w-full gap-2" aria-label="Order status counts">
+      {slices.map((slice) => <div key={slice.label} className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2"><span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: slice.color }} aria-hidden="true" /><Text size="small" className="truncate text-ui-fg-subtle">{slice.label}</Text></div>
+        <Text size="small" weight="plus" className="tabular-nums">{slice.count} <span className="text-ui-fg-muted">({total ? Math.round(slice.count / total * 100) : 0}%)</span></Text>
+      </div>)}
+    </div>
+  </div>
+}
+
+function Metric({ label, value, detail }: { label: string; value: string; detail: string }) {
+  return <Container className="flex min-h-28 flex-col justify-between gap-3 p-5"><Text size="small" className="text-ui-fg-subtle">{label}</Text>
+    <div><Heading level="h2" className="text-2xl tabular-nums">{value}</Heading><Text size="small" className="mt-1 text-ui-fg-muted">{detail}</Text></div></Container>
+}
 
 export const config = defineRouteConfig({ label: "Home", icon: ChartBar, rank: -1 })
 
 const MaxxReportsPage = () => {
   const exportFile = useMaxxExport()
   const canExport = useCustomRbacAccess("reports:write")
-  const [threshold, setThreshold] = useState(5)
-  const [offset, setOffset] = useState(0)
+  const canReadOrders = useCustomRbacAccess("orders:read")
   const [fromInput, setFromInput] = useState("")
   const [toInput, setToInput] = useState("")
   const [range, setRange] = useState({ from: "", to: "" })
+  const [period, setPeriod] = useState("all")
   const invalidRange = Boolean(fromInput && toInput && fromInput > toInput)
-  const rangeQuery = new URLSearchParams()
-  if (range.from) rangeQuery.set("from", range.from)
-  if (range.to) rangeQuery.set("to", range.to)
-  const query = rangeQuery.toString()
-  const report = useQuery({
-    queryKey: ["maxx-reports", range.from, range.to],
-    queryFn: () => sdk.client.fetch<Report>(`/admin/maxx/reports${query ? `?${query}` : ""}`),
-  })
-  const stock = useQuery({ queryKey: ["maxx-low-stock", threshold, offset], queryFn: () => sdk.client.fetch<LowStock>(
-    `/admin/maxx/reports/low-stock?threshold=${threshold}&limit=30&offset=${offset}`
-  ) })
-  return <div className="flex flex-col gap-4">
-    <Container className="flex flex-col gap-4 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><Heading>Home</Heading><Text size="small" className="text-ui-fg-subtle">Paid sales, product demand, voucher use and delivery results.</Text></div>
-        <Button size="small" variant="secondary" isLoading={report.isFetching || stock.isFetching} onClick={() => { void report.refetch(); void stock.refetch() }}>Refresh</Button></div>
-      <div className="flex flex-wrap items-end gap-3">
-        <div className="flex flex-col gap-1"><Label htmlFor="report-from">From</Label><Input id="report-from" type="date" value={fromInput} max={toInput || undefined} onChange={(event) => setFromInput(event.target.value)} /></div>
-        <div className="flex flex-col gap-1"><Label htmlFor="report-to">To</Label><Input id="report-to" type="date" value={toInput} min={fromInput || undefined} onChange={(event) => setToInput(event.target.value)} /></div>
-        <Button size="small" disabled={invalidRange} onClick={() => setRange({ from: fromInput, to: toInput })}>Apply dates</Button>
-        <Button size="small" variant="secondary" onClick={() => { setFromInput(""); setToInput(""); setRange({ from: "", to: "" }) }}>Clear</Button>
-      </div>
+  const params = new URLSearchParams()
+  if (range.from) params.set("from", range.from)
+  if (range.to) params.set("to", range.to)
+  const query = params.toString()
+  const report = useQuery({ queryKey: ["maxx-reports", range.from, range.to], queryFn: () => sdk.client.fetch<Report>(`/admin/maxx/reports${query ? `?${query}` : ""}`) })
+  const stock = useQuery({ queryKey: ["maxx-home-low-stock"], queryFn: () => sdk.client.fetch<LowStock>("/admin/maxx/reports/low-stock?threshold=5&limit=5&offset=0") })
+  const recent = useQuery({ queryKey: ["maxx-home-recent-orders"], queryFn: () => sdk.client.fetch<OrderPage>("/admin/maxx/orders?limit=5&offset=0"), enabled: canReadOrders })
+
+  function selectPeriod(value: "all" | "7" | "30") {
+    setPeriod(value)
+    const from = value === "all" ? "" : daysAgo(Number(value) - 1)
+    setFromInput(from)
+    setToInput("")
+    setRange({ from, to: "" })
+  }
+
+  const data = report.data
+  const paymentChecks = (data?.payment_status_counts.verification_pending ?? 0) + (data?.payment_status_counts.payment_rejected ?? 0)
+  const readyToShip = data?.order_status_counts.packed ?? 0
+  const refunds = data?.payment_status_counts.refund_pending ?? 0
+
+  return <div className="mx-auto flex max-w-screen-2xl flex-col gap-5 pb-8">
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><Heading level="h1">Home</Heading><Text size="small" className="mt-1 text-ui-fg-subtle">Sales, order progress and stock at a glance.</Text></div>
+      <div className="flex items-center gap-2"><Text size="small" className="hidden text-ui-fg-muted sm:block">{data ? `Updated ${formatDate(data.generated_at)}` : ""}</Text>
+        <Button size="small" variant="secondary" isLoading={report.isFetching || stock.isFetching || recent.isFetching} onClick={() => { void report.refetch(); void stock.refetch(); if (canReadOrders) void recent.refetch() }}>Refresh</Button></div></div>
+    <Container className="flex flex-col gap-4 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><Text weight="plus">Reporting period</Text><Text size="small" className="text-ui-fg-muted">Summary and chart use this period. Recent orders and stock are current.</Text></div>
+        <div className="flex flex-wrap gap-1.5">{(["7", "30", "all"] as const).map((value) => <Button key={value} size="small" variant={period === value ? "primary" : "transparent"} onClick={() => selectPeriod(value)}>{value === "all" ? "All time" : `Last ${value} days`}</Button>)}</div></div>
+      <div className="flex flex-wrap items-end gap-2"><div className="flex flex-col gap-1"><Label htmlFor="home-from">From</Label><Input id="home-from" type="date" value={fromInput} max={toInput || undefined} onChange={(event) => setFromInput(event.target.value)} /></div>
+        <div className="flex flex-col gap-1"><Label htmlFor="home-to">To</Label><Input id="home-to" type="date" value={toInput} min={fromInput || undefined} onChange={(event) => setToInput(event.target.value)} /></div>
+        <Button size="small" disabled={invalidRange} onClick={() => { setPeriod("custom"); setRange({ from: fromInput, to: toInput }) }}>Apply</Button>
+        <Button size="small" variant="transparent" onClick={() => selectPeriod("all")}>Clear</Button></div>
       {invalidRange && <Text size="small" className="text-ui-fg-error" role="alert">The end date must be on or after the start date.</Text>}
-      {canExport && <div className="flex flex-wrap gap-2">
-        <Button size="small" variant="secondary" disabled={!report.data || report.isFetching || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "csv", query })}>Export summary CSV</Button>
-        <Button size="small" variant="secondary" disabled={!report.data || report.isFetching || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "xlsx", query })}>Export summary Excel</Button>
-        <Button size="small" variant="secondary" disabled={exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "csv", query })}>Export orders CSV</Button>
-        <Button size="small" variant="secondary" disabled={exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "xlsx", query })}>Export orders Excel</Button>
-      </div>}
     </Container>
-    {(report.error || stock.error) && <Alert variant="error">Could not load all report data.</Alert>}
-    {report.isLoading && <Text className="px-6">Loading report...</Text>}
-    {report.data && <>
-      <div className="grid gap-4 md:grid-cols-3">
-        <Container className="p-6"><Text size="small">Orders</Text><Heading>{report.data.sales.order_count}</Heading><Text size="small">{report.data.sales.paid_order_count} paid</Text></Container>
-        <Container className="p-6"><Text size="small">Paid total</Text><Heading>{report.data.sales.paid_total_mmk.toLocaleString()} MMK</Heading></Container>
-        <Container className="p-6"><Text size="small">Delivered / failed</Text><Heading>{report.data.delivery_performance.delivered_count} / {report.data.delivery_performance.failed_count}</Heading>
-          <Text size="small">Average dispatch to delivery: {report.data.delivery_performance.average_dispatch_to_delivery_hours ?? "—"} hours</Text></Container>
+    {report.error && <Alert variant="error">Could not load the report. Select Refresh to try again.</Alert>}
+    {report.isLoading && <Container className="p-6"><Text>Loading dashboard…</Text></Container>}
+    {data && <>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <Metric label="Paid revenue" value={money(data.sales.paid_total_mmk)} detail={`${data.sales.paid_order_count} paid orders`} />
+        <Metric label="Orders placed" value={String(data.sales.order_count)} detail="In selected period" />
+        <Metric label="Delivered" value={String(data.delivery_performance.delivered_count)} detail={`${data.delivery_performance.failed_count} failed deliveries`} />
+        <Metric label="Low stock" value={stock.data ? String(stock.data.count) : "—"} detail="Items with 5 or fewer available" />
       </div>
-      <Container className="p-0"><div className="border-b border-ui-border-base p-6"><Heading level="h2">Best sellers</Heading></div>
-        <Table><Table.Header><Table.Row><Table.HeaderCell>Product</Table.HeaderCell><Table.HeaderCell>Quantity</Table.HeaderCell><Table.HeaderCell>Revenue MMK</Table.HeaderCell></Table.Row></Table.Header>
-          <Table.Body>{report.data.top_products.map((item) => <Table.Row key={item.product_id}><Table.Cell>{item.title || item.product_id}</Table.Cell><Table.Cell>{item.quantity}</Table.Cell><Table.Cell>{item.revenue_mmk.toLocaleString()}</Table.Cell></Table.Row>)}</Table.Body></Table></Container>
-      <Container className="p-0"><div className="border-b border-ui-border-base p-6"><Heading level="h2">Voucher usage</Heading></div>
-        <Table><Table.Header><Table.Row><Table.HeaderCell>Code</Table.HeaderCell><Table.HeaderCell>Paid orders</Table.HeaderCell><Table.HeaderCell>Discount MMK</Table.HeaderCell></Table.Row></Table.Header>
-          <Table.Body>{report.data.voucher_usage.map((item) => <Table.Row key={item.code}><Table.Cell>{item.code}</Table.Cell><Table.Cell>{item.orders}</Table.Cell><Table.Cell>{item.discount_mmk.toLocaleString()}</Table.Cell></Table.Row>)}</Table.Body></Table></Container>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <Metric label="Payment checks" value={String(paymentChecks)} detail="Verification pending or rejected" />
+        <Metric label="Ready to dispatch" value={String(readyToShip)} detail="Packed orders" />
+        <Metric label="Refunds pending" value={String(refunds)} detail="Awaiting resolution" />
+      </div>
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
+        <Container className="p-0"><div className="flex items-center justify-between border-b border-ui-border-base px-5 py-4"><div><Heading level="h2">Latest orders</Heading><Text size="small" className="text-ui-fg-muted">Five most recent storefront orders</Text></div>{canReadOrders && <Button size="small" variant="transparent" asChild><Link to="/maxx-orders">View all</Link></Button>}</div>
+          {!canReadOrders && <Text size="small" className="block p-5 text-ui-fg-muted">Order access is required to view recent orders.</Text>}
+          {canReadOrders && recent.isLoading && <Text size="small" className="block p-5">Loading orders…</Text>}
+          {recent.error && <Text size="small" className="block p-5 text-ui-fg-error">Could not load recent orders.</Text>}
+          {recent.data?.orders.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No orders yet.</Text>}
+          <div className="divide-y divide-ui-border-base">{recent.data?.orders.map((order) => <Link key={order.id} to={`/maxx-orders/${order.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 outline-none hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus">
+            <div className="min-w-40"><Text size="small" weight="plus">{order.display_id}</Text><Text size="small" className="truncate text-ui-fg-muted">{order.customer_name || "Customer"} · {formatDate(order.created_at)}</Text></div>
+            <div className="flex flex-wrap items-center gap-2"><Badge size="xsmall" color={BADGE_COLORS[order.order_status] ?? "grey"}>{labelFor(ORDER_STATUS_LABELS, order.order_status)}</Badge>
+              <Badge size="xsmall" color={BADGE_COLORS[order.payment_status] ?? "grey"}>{labelFor(PAYMENT_STATUS_LABELS, order.payment_status)}</Badge>
+              <Badge size="xsmall" color={BADGE_COLORS[order.delivery_status] ?? "grey"}>{labelFor(DELIVERY_STATUS_LABELS, order.delivery_status)}</Badge>
+              <Text size="small" weight="plus" className="min-w-24 text-right tabular-nums">{money(Number(order.total_mmk))}</Text></div>
+          </Link>)}</div>
+        </Container>
+        <Container className="p-5"><Heading level="h2">Order mix</Heading><Text size="small" className="mb-5 text-ui-fg-muted">Status in selected period</Text><StatusChart counts={data.order_status_counts} /></Container>
+      </div>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Best sellers</Heading><Text size="small" className="text-ui-fg-muted">Paid orders in selected period</Text></div>
+          {data.top_products.length === 0 ? <Text size="small" className="block p-5 text-ui-fg-muted">No paid product sales in this period.</Text> : <div className="divide-y divide-ui-border-base">{data.top_products.slice(0, 5).map((item, index) => <div key={item.product_id} className="flex items-center justify-between gap-3 px-5 py-3">
+            <div className="min-w-0"><Text size="small" weight="plus" className="truncate">{index + 1}. {item.title || item.product_id}</Text><Text size="small" className="text-ui-fg-muted">{item.quantity} sold</Text></div><Text size="small" weight="plus" className="shrink-0 tabular-nums">{money(item.revenue_mmk)}</Text></div>)}</div>}
+        </Container>
+        <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Low stock watch</Heading><Text size="small" className="text-ui-fg-muted">5 or fewer available · all stock locations</Text></div>
+          {stock.error && <Text size="small" className="block p-5 text-ui-fg-error">Could not load stock levels.</Text>}
+          {stock.isLoading && <Text size="small" className="block p-5">Loading stock…</Text>}
+          {stock.data?.items.length === 0 && <Text size="small" className="block p-5 text-ui-fg-muted">No items below this threshold.</Text>}
+          <div className="divide-y divide-ui-border-base">{stock.data?.items.map((item) => <div key={item.id} className="flex items-center justify-between gap-3 px-5 py-3"><Text size="small" weight="plus" className="truncate">{item.sku || item.id}</Text><Badge size="xsmall" color={item.available_quantity <= 0 ? "red" : "orange"}>{item.available_quantity} available</Badge></div>)}</div>
+          {(stock.data?.count ?? 0) > 5 && <Text size="small" className="block border-t border-ui-border-base px-5 py-3 text-ui-fg-muted">Showing 5 of {stock.data?.count} items</Text>}
+        </Container>
+      </div>
+      <Container className="p-0"><div className="border-b border-ui-border-base px-5 py-4"><Heading level="h2">Voucher performance</Heading><Text size="small" className="text-ui-fg-muted">Most used codes in paid orders</Text></div>
+        {data.voucher_usage.length === 0 ? <Text size="small" className="block p-5 text-ui-fg-muted">No voucher use in this period.</Text> : <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">{data.voucher_usage.slice(0, 6).map((item) => <div key={item.code} className="rounded-lg bg-ui-bg-subtle p-4"><Text size="small" weight="plus">{item.code}</Text><Text size="small" className="mt-1 block text-ui-fg-muted">{item.orders} orders · {money(item.discount_mmk)} discount</Text></div>)}</div>}
+      </Container>
     </>}
-    <Container className="p-0"><div className="flex items-center justify-between gap-4 border-b border-ui-border-base p-6"><div><Heading level="h2">Low stock</Heading><Text size="small">Available quantity at or below threshold</Text></div>
-      <Input type="number" min={0} max={10000} className="w-24" value={threshold} onChange={(event) => { setThreshold(Math.max(0, Number(event.target.value))); setOffset(0) }} /></div>
-      {stock.data && <><Table><Table.Header><Table.Row><Table.HeaderCell>SKU</Table.HeaderCell><Table.HeaderCell>Available</Table.HeaderCell></Table.Row></Table.Header>
-        <Table.Body>{stock.data.items.map((item) => <Table.Row key={item.id}><Table.Cell>{item.sku || item.id}</Table.Cell><Table.Cell>{item.available_quantity}</Table.Cell></Table.Row>)}</Table.Body></Table>
-        <div className="flex items-center justify-between p-6"><Text size="small">{stock.data.count} items</Text><div className="flex gap-2"><Button size="small" variant="secondary" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - 30))}>Previous</Button><Button size="small" variant="secondary" disabled={offset + 30 >= stock.data.count} onClick={() => setOffset(offset + 30)}>Next</Button></div></div></>}
-    </Container>
+    {canExport && <Container className="flex flex-wrap items-center justify-between gap-3 p-5"><div><Heading level="h2">Exports</Heading><Text size="small" className="text-ui-fg-muted">Download the selected reporting period.</Text></div>
+      <div className="flex flex-wrap gap-2"><Button size="small" variant="secondary" disabled={!data || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "csv", query })}>Summary CSV</Button>
+        <Button size="small" variant="secondary" disabled={!data || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "xlsx", query })}>Summary Excel</Button>
+        <Button size="small" variant="secondary" disabled={!data || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "csv", query })}>Orders CSV</Button>
+        <Button size="small" variant="secondary" disabled={!data || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "xlsx", query })}>Orders Excel</Button></div>
+    </Container>}
   </div>
 }
 
