@@ -264,7 +264,7 @@ const filters: DataTableFilter[] = [
 const MaxxOrdersPage = () => {
   const exportFile = useMaxxExport()
   const navigate = useNavigate()
-  const canExport = useCustomRbacAccess("reports:read")
+  const canExport = useCustomRbacAccess("reports:write")
   const [search, setSearch] = useState("")
   const [filtering, setFiltering] = useState<DataTableFilteringState>({})
   const [pagination, setPagination] = useState<DataTablePaginationState>({

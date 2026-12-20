@@ -109,6 +109,47 @@ describe("Admin feature permissions", () => {
     expect(adminPermissionForRequest("/admin/uploads", "POST")).toBe("uploads:write")
   })
 
+  it.each([
+    ["claims", "order_claim"],
+    ["exchanges", "order_exchange"],
+    ["customers", "customer_address"],
+    ["fulfillment-sets", "service_zone"],
+    ["inventory-items", "inventory_level"],
+    ["layouts", "layout_configuration"],
+    ["orders", "order_address"],
+    ["orders", "order_credit_line"],
+    ["orders", "capture"],
+    ["orders", "refund"],
+    ["product-options", "product_option_value"],
+    ["stores", "store_locale"],
+    ["translations", "translation_setting"],
+    ["views", "view_configuration"],
+  ])("maps %s to the dashboard's %s permission", (apiResource, dashboardResource) => {
+    const readOnly = new Set(dashboardPermissionsForAccess([`${apiResource}:read`], false))
+    const writer = new Set(dashboardPermissionsForAccess([`${apiResource}:write`], false))
+
+    expect(readOnly.has(`${dashboardResource}:read`)).toBe(true)
+    expect(readOnly.has(`${dashboardResource}:create`)).toBe(false)
+    expect(writer.has(`${dashboardResource}:create`)).toBe(true)
+    expect(writer.has(`${dashboardResource}:update`)).toBe(true)
+  })
+
+  it("maps additional dashboard actions to the API permission that authorizes them", () => {
+    const variantReader = new Set(dashboardPermissionsForAccess(["product-variants:read"], false))
+    const priceListReader = new Set(dashboardPermissionsForAccess(["price-lists:read"], false))
+    const reindexer = new Set(dashboardPermissionsForAccess(["search-indexes:write"], false))
+    const roleManager = new Set(dashboardPermissionsForAccess(["rbac:manage"], false))
+
+    expect(variantReader.has("price:read")).toBe(true)
+    expect(priceListReader.has("price:read")).toBe(true)
+    expect(reindexer.has("search_index_sync:create")).toBe(true)
+    for (const resource of ["invite", "rbac_policy", "rbac_role", "rbac_role_assignment"]) {
+      expect(roleManager.has(`${resource}:read`)).toBe(true)
+      expect(roleManager.has(`${resource}:create`)).toBe(true)
+    }
+    expect(new Set(dashboardPermissionsForAccess(["users:write"], false)).has("invite:create")).toBe(false)
+  })
+
   it("does not turn read access into write access across any feature", () => {
     for (const resource of new Set([...coreAdminResources, ...maxxAdminResources])) {
       const native = new Set(dashboardPermissionsForAccess([`${resource}:read`], false))

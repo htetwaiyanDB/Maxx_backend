@@ -6,13 +6,13 @@ const dashboardResources: Record<string, string> = {
   "api-keys": "api_key",
   "audit-logs": "audit_log",
   "campaigns": "campaign",
-  "claims": "claim",
+  "claims": "order_claim",
   "collections": "product_collection",
   "currencies": "currency",
   "customer-groups": "customer_group",
   "customers": "customer",
   "draft-orders": "draft_order",
-  "exchanges": "exchange",
+  "exchanges": "order_exchange",
   "fulfillment-providers": "fulfillment_provider",
   "fulfillment-sets": "fulfillment_set",
   "fulfillments": "fulfillment",
@@ -57,6 +57,22 @@ const dashboardResources: Record<string, string> = {
   "workflows-executions": "workflow_execution",
 }
 
+// These dashboard resources are reached through API routes guarded by the
+// parent feature permission. Keep their UI permissions tied to that same grant.
+const dashboardResourceAliases: Record<string, string[]> = {
+  "customers": ["customer_address"],
+  "fulfillment-sets": ["service_zone"],
+  "inventory-items": ["inventory_level"],
+  "layouts": ["layout_configuration"],
+  "orders": ["order_address", "order_credit_line", "capture", "refund"],
+  "product-options": ["product_option_value"],
+  "stores": ["store_locale"],
+  "translations": ["translation_setting"],
+  "views": ["view_configuration"],
+}
+
+const rbacDashboardResources = ["invite", "rbac_policy", "rbac_role", "rbac_role_assignment"]
+
 export function dashboardPermissionsForAccess(codes: string[], isSuperAdmin: boolean): string[] {
   const source = isSuperAdmin
     ? [...adminFeaturePermissions.map(({ code }) => code), "rbac:manage", "reports:read"]
@@ -64,13 +80,21 @@ export function dashboardPermissionsForAccess(codes: string[], isSuperAdmin: boo
   const mapped = new Set(source)
   for (const code of source) {
     const [resource, action] = code.split(":")
-    const dashboardResource = dashboardResources[resource]
-    if (!dashboardResource) continue
-    if (action === "read") mapped.add(`${dashboardResource}:read`)
-    if (action === "write") {
-      for (const operation of ["create", "update", "delete"]) mapped.add(`${dashboardResource}:${operation}`)
+    const resources = [dashboardResources[resource], ...(dashboardResourceAliases[resource] ?? [])].filter(Boolean)
+    for (const dashboardResource of resources) {
+      if (action === "read") mapped.add(`${dashboardResource}:read`)
+      if (action === "write") {
+        for (const operation of ["create", "update", "delete"]) mapped.add(`${dashboardResource}:${operation}`)
+      }
+    }
+    if (action === "read" && ["product-variants", "price-lists"].includes(resource)) mapped.add("price:read")
+    if (action === "write" && resource === "search-indexes") mapped.add("search_index_sync:create")
+  }
+  if (source.includes("rbac:manage")) {
+    mapped.add("user:read")
+    for (const resource of rbacDashboardResources) {
+      for (const operation of ["read", "create", "update", "delete"]) mapped.add(`${resource}:${operation}`)
     }
   }
-  if (source.includes("rbac:manage")) mapped.add("user:read")
   return [...mapped]
 }

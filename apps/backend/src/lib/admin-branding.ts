@@ -411,6 +411,15 @@ const FORM_MODAL_CSS = `
 `
 
 const BRAND_NAV_CSS = `
+  /* Hide Medusa's sidebar Search entry; Home is the first visible item. */
+  aside nav > div > div.flex.flex-col.gap-y-1 > div:has(> button) {
+    display: none;
+  }
+
+  aside nav > div > div.flex.flex-col.gap-y-1 > div:has(a[href$="/maxx-reports"]) {
+    order: -1;
+  }
+
   nav ul > li:has(a[href$="/maxx-motorcycle-brands"]) {
     order: 1;
   }

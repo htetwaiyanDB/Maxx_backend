@@ -5,6 +5,7 @@ import { Alert, Button, Container, Heading, Input, Label, Table, Text } from "@m
 import { useQuery } from "@tanstack/react-query"
 import { useState } from "react"
 import { useMaxxExport } from "../../lib/use-maxx-export"
+import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
 
 type Report = {
   sales: { order_count: number; paid_order_count: number; paid_total_mmk: number }
@@ -15,10 +16,11 @@ type Report = {
 type LowStock = { items: Array<{ id: string; sku: string | null; available_quantity: number }>; count: number }
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
 
-export const config = defineRouteConfig({ label: "Reports", icon: ChartBar })
+export const config = defineRouteConfig({ label: "Home", icon: ChartBar, rank: -1 })
 
 const MaxxReportsPage = () => {
   const exportFile = useMaxxExport()
+  const canExport = useCustomRbacAccess("reports:write")
   const [threshold, setThreshold] = useState(5)
   const [offset, setOffset] = useState(0)
   const [fromInput, setFromInput] = useState("")
@@ -38,7 +40,7 @@ const MaxxReportsPage = () => {
   ) })
   return <div className="flex flex-col gap-4">
     <Container className="flex flex-col gap-4 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><Heading>Reports</Heading><Text size="small" className="text-ui-fg-subtle">Paid sales, product demand, voucher use and delivery results.</Text></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><Heading>Home</Heading><Text size="small" className="text-ui-fg-subtle">Paid sales, product demand, voucher use and delivery results.</Text></div>
         <Button size="small" variant="secondary" isLoading={report.isFetching || stock.isFetching} onClick={() => { void report.refetch(); void stock.refetch() }}>Refresh</Button></div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1"><Label htmlFor="report-from">From</Label><Input id="report-from" type="date" value={fromInput} max={toInput || undefined} onChange={(event) => setFromInput(event.target.value)} /></div>
@@ -47,12 +49,12 @@ const MaxxReportsPage = () => {
         <Button size="small" variant="secondary" onClick={() => { setFromInput(""); setToInput(""); setRange({ from: "", to: "" }) }}>Clear</Button>
       </div>
       {invalidRange && <Text size="small" className="text-ui-fg-error" role="alert">The end date must be on or after the start date.</Text>}
-      <div className="flex flex-wrap gap-2">
+      {canExport && <div className="flex flex-wrap gap-2">
         <Button size="small" variant="secondary" disabled={!report.data || report.isFetching || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "csv", query })}>Export summary CSV</Button>
         <Button size="small" variant="secondary" disabled={!report.data || report.isFetching || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "xlsx", query })}>Export summary Excel</Button>
         <Button size="small" variant="secondary" disabled={exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "csv", query })}>Export orders CSV</Button>
         <Button size="small" variant="secondary" disabled={exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "xlsx", query })}>Export orders Excel</Button>
-      </div>
+      </div>}
     </Container>
     {(report.error || stock.error) && <Alert variant="error">Could not load all report data.</Alert>}
     {report.isLoading && <Text className="px-6">Loading report...</Text>}
