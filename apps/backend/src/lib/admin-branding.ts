@@ -304,6 +304,52 @@ const LOGIN_LOGO_CSS = `
   }
 `
 
+/** A short, visual-only intro when the admin login route appears. */
+const LOGIN_INTRO_CSS = `
+  ${LOGIN} body::before,
+  ${LOGIN} body::after {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    pointer-events: none;
+  }
+
+  ${LOGIN} body::before {
+    content: "";
+    background: var(--bg-base, #fff);
+    animation: maxx-login-intro-backdrop 1600ms ease-in-out both;
+  }
+
+  ${LOGIN} body::after {
+    content: "";
+    background-image: var(--maxx-logo);
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: min(44vw, 240px) auto;
+    animation: maxx-login-intro-logo 1600ms ease-in-out both;
+  }
+
+  @keyframes maxx-login-intro-logo {
+    0% { opacity: 0; transform: scale(0.55); }
+    24% { opacity: 1; transform: scale(1.12); }
+    42%, 68% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(2.4); }
+  }
+
+  @keyframes maxx-login-intro-backdrop {
+    0%, 68% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    ${LOGIN} body::before,
+    ${LOGIN} body::after {
+      content: none;
+      animation: none;
+    }
+  }
+`
+
 /** Give the built-in login a roomier layout without changing its auth flow. */
 const LOGIN_FORM_CSS = `
   ${LOGIN} div[class*="min-h-dvh"][class*="w-dvw"]:has(> div[class*="max-w-[280px]"]) {
@@ -478,7 +524,7 @@ const HOME_PERIOD_CSS = `
 `
 
 const brandingCss = (logo: string, mark: string) =>
-  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + HOME_PERIOD_CSS + LOGIN_LOGO_CSS + LOGIN_FORM_CSS + FORM_MODAL_CSS
+  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + HOME_PERIOD_CSS + LOGIN_LOGO_CSS + LOGIN_INTRO_CSS + LOGIN_FORM_CSS + FORM_MODAL_CSS
 
 /**
  * Runs in the browser before the dashboard mounts. Watches only the head for
