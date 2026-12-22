@@ -557,6 +557,20 @@ const BRANDING_SCRIPT = `
       }
     };
 
+    var animateRoute = function (previousPath) {
+      if (window.location.pathname === previousPath ||
+          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      window.requestAnimationFrame?.(function () {
+        document.querySelector("main > *")?.animate?.(
+          [
+            { opacity: 0.65, transform: "scale(0.985)" },
+            { opacity: 1, transform: "scale(1)" }
+          ],
+          { duration: 220, easing: "ease-out" }
+        );
+      });
+    };
+
     // The dashboard updates its title through React Helmet. Observing the
     // head avoids running this callback for every change in the admin UI.
     new MutationObserver(apply).observe(document.head, {
@@ -571,15 +585,20 @@ const BRANDING_SCRIPT = `
     var wrap = function (name) {
       var original = window.history[name];
       window.history[name] = function () {
+        var previousPath = window.location.pathname;
         var result = original.apply(window.history, arguments);
         apply();
+        animateRoute(previousPath);
         return result;
       };
     };
 
     wrap("pushState");
     wrap("replaceState");
-    window.addEventListener("popstate", apply);
+    window.addEventListener("popstate", function () {
+      apply();
+      animateRoute("");
+    });
     document.addEventListener("DOMContentLoaded", apply);
     apply();
   })()

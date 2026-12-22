@@ -1,12 +1,10 @@
 import type { MaxxOrderDetailResponse, MaxxStaffAction } from "./maxx-order-types"
+import { sdk } from "./client"
 
 /**
  * The admin API behind the MaxX order screens.
  *
- * Admin routes are relative to the dashboard origin, and the session cookie is
- * what `authenticate("user")` checks, so every call sends credentials. A failure
- * throws the API's `code` (for example `ORDER_NOT_READY_FOR_DISPATCH`); the
- * screens turn it into a sentence with `describeMaxxError`.
+ * The shared Medusa SDK supplies the admin session and parses API errors.
  */
 
 /** Route segment each action posts to, under `/admin/maxx/orders/:id/`. */
@@ -22,18 +20,8 @@ export const ACTION_PATHS: Record<MaxxStaffAction, string> = {
   cancel: "cancel",
 }
 
-async function readErrorCode(response: Response, fallback: string) {
-  const body = (await response.json().catch(() => null)) as { code?: string } | null
-  return body?.code ?? fallback
-}
-
 export async function fetchMaxxOrderDetail(id: string): Promise<MaxxOrderDetailResponse> {
-  const response = await fetch(`/admin/maxx/orders/${encodeURIComponent(id)}`, {
-    credentials: "include",
-    headers: { accept: "application/json" },
-  })
-  if (!response.ok) throw new Error(await readErrorCode(response, `MAX_ORDER_REQUEST_FAILED_${response.status}`))
-  return (await response.json()) as MaxxOrderDetailResponse
+  return sdk.client.fetch<MaxxOrderDetailResponse>(`/admin/maxx/orders/${encodeURIComponent(id)}`)
 }
 
 export async function postMaxxOrderAction(
@@ -41,14 +29,8 @@ export async function postMaxxOrderAction(
   action: MaxxStaffAction,
   body: Record<string, unknown>
 ): Promise<void> {
-  const response = await fetch(
-    `/admin/maxx/orders/${encodeURIComponent(id)}/${ACTION_PATHS[action]}`,
-    {
-      method: "POST",
-      credentials: "include",
-      headers: { accept: "application/json", "content-type": "application/json" },
-      body: JSON.stringify(body),
-    }
-  )
-  if (!response.ok) throw new Error(await readErrorCode(response, `MAX_ORDER_ACTION_FAILED_${response.status}`))
+  await sdk.client.fetch(`/admin/maxx/orders/${encodeURIComponent(id)}/${ACTION_PATHS[action]}`, {
+    method: "POST",
+    body,
+  })
 }

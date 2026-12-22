@@ -15,6 +15,7 @@ import { useNavigate } from "react-router-dom"
 import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
 import type { DataTablePaginationState } from "@medusajs/ui"
 import { customerContact, customerName, type CustomerRow } from "../../lib/customer-display"
+import { sdk } from "../../lib/client"
 
 type CustomerResponse = {
   customers: CustomerRow[]
@@ -58,23 +59,24 @@ const columns = [
 ]
 
 async function fetchCustomers(queryString: string): Promise<CustomerResponse> {
-  const response = await fetch(`/admin/customers?${queryString}`, {
-    credentials: "include",
-    headers: { accept: "application/json" },
-  })
-  if (!response.ok) throw new Error(`CUSTOMERS_REQUEST_FAILED_${response.status}`)
-  return (await response.json()) as CustomerResponse
+  return sdk.client.fetch<CustomerResponse>(`/admin/customers?${queryString}`)
 }
 
 const MaxxCustomersPage = () => {
   const canWrite = useCustomRbacAccess("customers:write")
   const navigate = useNavigate()
   const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
   const [pagination, setPagination] = useState<DataTablePaginationState>({ pageIndex: 0, pageSize: PAGE_SIZE })
 
   useEffect(() => {
-    setPagination((current) => current.pageIndex === 0 ? current : { ...current, pageIndex: 0 })
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 250)
+    return () => window.clearTimeout(timer)
   }, [search])
+
+  useEffect(() => {
+    setPagination((current) => current.pageIndex === 0 ? current : { ...current, pageIndex: 0 })
+  }, [debouncedSearch])
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams({
@@ -82,14 +84,15 @@ const MaxxCustomersPage = () => {
       limit: String(pagination.pageSize),
       offset: String(pagination.pageIndex * pagination.pageSize),
     })
-    if (search.trim()) params.set("q", search.trim())
+    if (debouncedSearch.trim()) params.set("q", debouncedSearch.trim())
     return params.toString()
-  }, [pagination, search])
+  }, [pagination, debouncedSearch])
 
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isFetching, error } = useQuery({
     queryKey: ["maxx-customers", queryString],
     queryFn: () => fetchCustomers(queryString),
     placeholderData: keepPreviousData,
+    staleTime: 10_000,
   })
 
   const table = useDataTable({
@@ -113,6 +116,7 @@ const MaxxCustomersPage = () => {
             <DataTable.Search placeholder="Search customers" />
           </div>
         </DataTable.Toolbar>
+        {isFetching && !isLoading ? <Text size="small" role="status" className="px-6 py-2 text-ui-fg-subtle">Updating customers…</Text> : null}
         {error ? <div className="px-6 py-4"><Alert variant="error">Could not load customers.</Alert></div> : null}
         <DataTable.Table />
         <DataTable.Pagination />

@@ -27,6 +27,7 @@ import {
 } from "../../lib/maxx-order-labels"
 import { useCustomRbacAccess } from "../../lib/use-custom-rbac-access"
 import { useMaxxExport } from "../../lib/use-maxx-export"
+import { sdk } from "../../lib/client"
 
 /**
  * MaxX Orders: the staff list for orders placed on the MaxX storefront.
@@ -129,15 +130,7 @@ function buildSearchParams(
 }
 
 async function fetchOrders(params: URLSearchParams): Promise<MaxxOrderListResponse> {
-  const response = await fetch(`/admin/maxx/orders?${params.toString()}`, {
-    credentials: "include",
-    headers: { accept: "application/json" },
-  })
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { code?: string } | null
-    throw new Error(body?.code ?? `MAX_ORDERS_REQUEST_FAILED_${response.status}`)
-  }
-  return (await response.json()) as MaxxOrderListResponse
+  return sdk.client.fetch<MaxxOrderListResponse>(`/admin/maxx/orders?${params.toString()}`)
 }
 
 const columnHelper = createDataTableColumnHelper<MaxxAdminOrder>()
@@ -266,21 +259,27 @@ const MaxxOrdersPage = () => {
   const navigate = useNavigate()
   const canExport = useCustomRbacAccess("reports:write")
   const [search, setSearch] = useState("")
+  const [debouncedSearch, setDebouncedSearch] = useState("")
   const [filtering, setFiltering] = useState<DataTableFilteringState>({})
   const [pagination, setPagination] = useState<DataTablePaginationState>({
     pageIndex: 0,
     pageSize: PAGE_SIZE,
   })
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(search), 250)
+    return () => window.clearTimeout(timer)
+  }, [search])
+
   // A new filter or search term starts on the first page: page 3 of the previous
   // query is usually past the end of the new one.
   useEffect(() => {
     setPagination((current) => (current.pageIndex === 0 ? current : { ...current, pageIndex: 0 }))
-  }, [search, filtering])
+  }, [debouncedSearch, filtering])
 
   const queryString = useMemo(
-    () => buildSearchParams(pagination, filtering, search).toString(),
-    [pagination, filtering, search]
+    () => buildSearchParams(pagination, filtering, debouncedSearch).toString(),
+    [pagination, filtering, debouncedSearch]
   )
 
   const { data, isLoading, isFetching, error, refetch } = useQuery({
@@ -305,7 +304,7 @@ const MaxxOrdersPage = () => {
   })
 
   const errorCode = error instanceof Error ? error.message : null
-  const needsSignIn = errorCode === "STAFF_AUTH_REQUIRED"
+  const needsSignIn = errorCode === "STAFF_AUTH_REQUIRED" || (error as { status?: number } | null)?.status === 401
 
   return (
     <Container className="divide-y p-0">
@@ -349,6 +348,7 @@ const MaxxOrdersPage = () => {
             <Alert variant="error">{errorCode}</Alert>
           </div>
         ) : null}
+        {isFetching && !isLoading ? <Text size="small" role="status" className="px-6 py-2 text-ui-fg-subtle">Updating orders…</Text> : null}
         <DataTable.Table />
         <DataTable.Pagination />
       </DataTable>
