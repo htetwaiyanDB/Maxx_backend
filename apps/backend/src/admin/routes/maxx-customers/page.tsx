@@ -88,7 +88,7 @@ const MaxxCustomersPage = () => {
     return params.toString()
   }, [pagination, debouncedSearch])
 
-  const { data, isLoading, isFetching, error } = useQuery({
+  const { data, isLoading, error } = useQuery({
     queryKey: ["maxx-customers", queryString],
     queryFn: () => fetchCustomers(queryString),
     placeholderData: keepPreviousData,
@@ -116,7 +116,6 @@ const MaxxCustomersPage = () => {
             <DataTable.Search placeholder="Search customers" />
           </div>
         </DataTable.Toolbar>
-        {isFetching && !isLoading ? <Text size="small" role="status" className="px-6 py-2 text-ui-fg-subtle">Updating customers…</Text> : null}
         {error ? <div className="px-6 py-4"><Alert variant="error">Could not load customers.</Alert></div> : null}
         <DataTable.Table />
         <DataTable.Pagination />

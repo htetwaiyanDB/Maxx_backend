@@ -103,3 +103,12 @@ describe("admin branding title", () => {
     expect(pendingMutations).toBe(0)
   })
 })
+
+it("keeps the previous admin page readable while navigation loads", () => {
+  const html = adminBrandingPlugin().transformIndexHtml("<html><head></head><body></body></html>")
+
+  expect(html).toContain("main.opacity-25")
+  expect(html).toContain("opacity: 1 !important")
+  expect(html).not.toContain("animateRoute")
+  expect(html).toContain("prefers-reduced-motion: reduce")
+})

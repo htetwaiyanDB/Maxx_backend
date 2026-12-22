@@ -348,7 +348,6 @@ const MaxxOrdersPage = () => {
             <Alert variant="error">{errorCode}</Alert>
           </div>
         ) : null}
-        {isFetching && !isLoading ? <Text size="small" role="status" className="px-6 py-2 text-ui-fg-subtle">Updating orders…</Text> : null}
         <DataTable.Table />
         <DataTable.Pagination />
       </DataTable>

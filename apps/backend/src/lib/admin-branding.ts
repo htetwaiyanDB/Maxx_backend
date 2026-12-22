@@ -523,8 +523,26 @@ const HOME_PERIOD_CSS = `
   }
 `
 
+// Medusa dims the previous route while a loader runs. Keeping that route crisp
+// lets staff read it until the next page is ready; the topbar shows progress.
+const NAVIGATION_FEEDBACK_CSS = `
+  html:not([${LOGIN_ATTRIBUTE}]) main.opacity-25 {
+    opacity: 1 !important;
+    transition: none !important;
+  }
+
+  @keyframes maxx-navigation-progress {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(280%); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .maxx-navigation-progress { animation: none !important; }
+  }
+`
+
 const brandingCss = (logo: string, mark: string) =>
-  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + HOME_PERIOD_CSS + LOGIN_LOGO_CSS + LOGIN_INTRO_CSS + LOGIN_FORM_CSS + FORM_MODAL_CSS
+  ACCENT_CSS(logo, mark) + BUTTON_CSS + SIDEBAR_LOGO_CSS + NAV_CSS + BRAND_NAV_CSS + HOME_PERIOD_CSS + LOGIN_LOGO_CSS + LOGIN_INTRO_CSS + LOGIN_FORM_CSS + FORM_MODAL_CSS + NAVIGATION_FEEDBACK_CSS
 
 /**
  * Runs in the browser before the dashboard mounts. Watches only the head for
@@ -557,20 +575,6 @@ const BRANDING_SCRIPT = `
       }
     };
 
-    var animateRoute = function (previousPath) {
-      if (window.location.pathname === previousPath ||
-          window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-      window.requestAnimationFrame?.(function () {
-        document.querySelector("main > *")?.animate?.(
-          [
-            { opacity: 0.65, transform: "scale(0.985)" },
-            { opacity: 1, transform: "scale(1)" }
-          ],
-          { duration: 220, easing: "ease-out" }
-        );
-      });
-    };
-
     // The dashboard updates its title through React Helmet. Observing the
     // head avoids running this callback for every change in the admin UI.
     new MutationObserver(apply).observe(document.head, {
@@ -585,20 +589,15 @@ const BRANDING_SCRIPT = `
     var wrap = function (name) {
       var original = window.history[name];
       window.history[name] = function () {
-        var previousPath = window.location.pathname;
         var result = original.apply(window.history, arguments);
         apply();
-        animateRoute(previousPath);
         return result;
       };
     };
 
     wrap("pushState");
     wrap("replaceState");
-    window.addEventListener("popstate", function () {
-      apply();
-      animateRoute("");
-    });
+    window.addEventListener("popstate", apply);
     document.addEventListener("DOMContentLoaded", apply);
     apply();
   })()
