@@ -110,7 +110,13 @@ class FakeMaxxService {
 
   private matches(row: ChallengeRow, filters: Filters): boolean {
     return Object.entries(filters).every(
-      ([key, value]) => (row as unknown as Record<string, unknown>)[key] === value
+      ([key, value]) => {
+        const current = (row as unknown as Record<string, unknown>)[key]
+        if (value && typeof value === "object" && "$gte" in value) {
+          return current instanceof Date && current.getTime() >= (value.$gte as Date).getTime()
+        }
+        return current === value
+      }
     )
   }
 }
@@ -249,6 +255,43 @@ describe("OtpService.sendOtp", () => {
     await expect(otp.sendOtp({ phone: PHONE, purpose: "login" })).rejects.toMatchObject({
       code: "OTP_TOO_MANY_REQUESTS",
     })
+  })
+
+  it("caps sends from one IP across different phone numbers and purposes", async () => {
+    const provider = new FakeSmsProvider()
+    const { fake, otp } = buildService(provider)
+
+    for (let index = 0; index < 30; index += 1) {
+      await fake.createOtpChallenges({
+        phone_number: `+959${String(index).padStart(9, "0")}`,
+        purpose: index % 2 === 0 ? "login" : "guest_order",
+        ip_address: "127.0.0.1",
+        expires_at: new Date(),
+      })
+    }
+
+    await expect(
+      otp.sendOtp({ phone: PHONE, purpose: "login", ip_address: "127.0.0.1" })
+    ).rejects.toMatchObject({ code: "OTP_TOO_MANY_REQUESTS" })
+    expect(provider.sent).toHaveLength(0)
+
+    await otp.sendOtp({ phone: PHONE, purpose: "login", ip_address: "127.0.0.2" })
+    expect(provider.sent).toHaveLength(1)
+  })
+
+  it("does not count IP requests older than one hour", async () => {
+    const provider = new FakeSmsProvider()
+    const { fake, otp } = buildService(provider)
+    const old = await fake.createOtpChallenges({
+      phone_number: "+959000000001",
+      purpose: "login",
+      ip_address: "127.0.0.1",
+      expires_at: new Date(),
+    })
+    old.created_at = new Date(Date.now() - 61 * 60 * 1000)
+
+    await otp.sendOtp({ phone: PHONE, purpose: "login", ip_address: "127.0.0.1" })
+    expect(provider.sent).toHaveLength(1)
   })
 
   it("supersedes the previous unused codes for the same number and purpose", async () => {

@@ -22,6 +22,8 @@ export const OTP_RESEND_COOLDOWN_SECONDS = 60
 
 export const OTP_MAX_SENDS_PER_HOUR = 5
 
+export const OTP_MAX_SENDS_PER_IP_PER_HOUR = 30
+
 export const OTP_MAX_ATTEMPTS = 5
 
 export function isOtpPurpose(value: unknown): value is OtpPurpose {

@@ -1296,6 +1296,24 @@
           "expression": "CREATE INDEX IF NOT EXISTS \"IDX_maxx_otp_challenge_deleted_at\" ON \"maxx_otp_challenge\" (\"deleted_at\") WHERE deleted_at IS NULL"
         },
         {
+          "keyName": "IDX_maxx_otp_challenge_ip_address_created_at",
+          "columnNames": [],
+          "composite": false,
+          "constraint": false,
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE INDEX IF NOT EXISTS \"IDX_maxx_otp_challenge_ip_address_created_at\" ON \"maxx_otp_challenge\" (\"ip_address\", \"created_at\") WHERE deleted_at IS NULL"
+        },
+        {
+          "keyName": "IDX_maxx_otp_challenge_phone_number_purpose_created_at",
+          "columnNames": [],
+          "composite": false,
+          "constraint": false,
+          "primary": false,
+          "unique": false,
+          "expression": "CREATE INDEX IF NOT EXISTS \"IDX_maxx_otp_challenge_phone_number_purpose_created_at\" ON \"maxx_otp_challenge\" (\"phone_number\", \"purpose\", \"created_at\") WHERE deleted_at IS NULL"
+        },
+        {
           "keyName": "maxx_otp_challenge_pkey",
           "columnNames": [
             "id"

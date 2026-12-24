@@ -13,6 +13,9 @@ const OtpChallenge = model.define("maxx_otp_challenge", {
   ip_address: model.text().nullable(),
   device_id: model.text().nullable(),
   metadata: model.json().nullable(),
-})
+}).indexes([
+  { on: ["ip_address", "created_at"], where: "deleted_at IS NULL" },
+  { on: ["phone_number", "purpose", "created_at"], where: "deleted_at IS NULL" },
+])
 
 export default OtpChallenge

@@ -20,7 +20,7 @@ describe("MaxX order CSV export", () => {
       query: { limit: "10", offset: "20", order_status: "pending" },
       scope: { resolve: () => ({ listMaxxOrders }) },
     }
-    const res = { setHeader: jest.fn(), send: jest.fn() }
+    const res = { setHeader: jest.fn(), write: jest.fn((_chunk: string) => true), end: jest.fn(), destroyed: false }
 
     await GET(req as never, res as never)
 
@@ -30,8 +30,9 @@ describe("MaxX order CSV export", () => {
       [500, 0],
       [500, 500],
     ])
-    const csv = res.send.mock.calls[0][0] as string
-    expect(csv.split("\r\n")).toHaveLength(502)
+    const csv = res.write.mock.calls.map(([chunk]) => chunk).join("")
+    expect(res.end).toHaveBeenCalledTimes(1)
+    expect(csv.split("\r\n")).toHaveLength(503)
     expect(csv).toContain('"\'  =HYPERLINK(')
     expect(csv).toContain('"MAXX-500"')
   })

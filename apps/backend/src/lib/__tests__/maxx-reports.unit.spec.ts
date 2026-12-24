@@ -17,9 +17,14 @@ describe("MaxX reports", () => {
       delivery_status: "delivered",
       total_mmk: 100,
     }))
-    const listMaxxOrders = jest.fn(async (_filter, options: { take: number; skip: number }) =>
-      orders.slice(options.skip, options.skip + options.take)
-    )
+    const listMaxxOrders = jest.fn(async (
+      filter: { created_at?: { $gte?: Date; $lte?: Date } },
+      options: { take: number; skip: number }
+    ) => orders.filter((order) => {
+      const created = new Date(order.created_at)
+      return (!filter.created_at?.$gte || created >= filter.created_at.$gte) &&
+        (!filter.created_at?.$lte || created <= filter.created_at.$lte)
+    }).slice(options.skip, options.skip + options.take))
     const req = {
       query: { from: "2026-12-02T00:00:00.000Z", to: "2026-12-03T00:00:00.000Z" },
       scope: { resolve: () => ({ listMaxxOrders }) },
@@ -29,9 +34,9 @@ describe("MaxX reports", () => {
     await getOrdersReport(req as never, res as never)
 
     expect(requireStaff).toHaveBeenCalledWith(req, res)
-    expect(listMaxxOrders).toHaveBeenCalledTimes(2)
+    expect(listMaxxOrders).toHaveBeenCalledTimes(3)
     expect(res.json).toHaveBeenCalledWith(expect.objectContaining({
-      orders_loaded: 501,
+      orders_loaded: 1,
       order_status_counts: { completed: 1 },
       payment_status_counts: { paid: 1 },
       sales: { order_count: 1, paid_order_count: 1, paid_total_mmk: 100 },

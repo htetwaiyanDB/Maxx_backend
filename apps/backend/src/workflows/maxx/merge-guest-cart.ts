@@ -1,5 +1,5 @@
 import { createStep, createWorkflow, StepResponse, when, WorkflowResponse } from "@medusajs/framework/workflows-sdk"
-import { Modules } from "@medusajs/framework/utils"
+import { ContainerRegistrationKeys, Modules } from "@medusajs/framework/utils"
 import { transferCartCustomerWorkflow } from "@medusajs/medusa/core-flows"
 
 export type MergeGuestCartInput = {
@@ -13,17 +13,32 @@ type GuestCart = {
   transferable: boolean
 }
 
+type CartForTransfer = {
+  customer_id?: string | null
+  completed_at?: unknown
+  customer?: { has_account?: boolean | null } | null
+}
+
+export function canTransferGuestCart(cart: CartForTransfer | undefined, customerId: string): boolean {
+  return Boolean(cart) && !cart?.completed_at && cart?.customer_id !== customerId &&
+    (!cart?.customer_id || cart.customer?.has_account === false)
+}
+
 const loadGuestCartStep = createStep(
   "load-guest-cart",
   async (input: MergeGuestCartInput, { container }) => {
-    const cartService = container.resolve(Modules.CART)
-    const carts = await cartService.listCarts({ id: input.cart_id }, { select: ["id", "email", "customer_id", "completed_at"], take: 1 })
-    const cart = carts[0]
+    const query = container.resolve(ContainerRegistrationKeys.QUERY)
+    const { data } = await query.graph({
+      entity: "cart",
+      fields: ["id", "email", "customer_id", "completed_at", "customer.has_account"],
+      filters: { id: input.cart_id },
+    })
+    const cart = data[0]
 
     return new StepResponse<GuestCart>({
       cart_id: cart?.id ?? input.cart_id,
       email: cart?.email ?? null,
-      transferable: Boolean(cart) && !cart.completed_at && cart.customer_id !== input.customer_id,
+      transferable: canTransferGuestCart(cart, input.customer_id),
     })
   }
 )

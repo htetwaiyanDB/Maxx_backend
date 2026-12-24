@@ -7,6 +7,7 @@ import {
   OTP_CODE_LENGTH,
   OTP_MAX_ATTEMPTS,
   OTP_MAX_SENDS_PER_HOUR,
+  OTP_MAX_SENDS_PER_IP_PER_HOUR,
   OTP_RESEND_COOLDOWN_SECONDS,
   type OtpPurpose,
 } from "./constants"
@@ -111,7 +112,7 @@ export class OtpService {
     const phoneNumber = await this.service.normalizePhone(input.phone)
     const purpose = input.purpose
 
-    await this.assertSendAllowed(phoneNumber, purpose)
+    await this.assertSendAllowed(phoneNumber, purpose, input.ip_address ?? null)
     await this.supersedeOpenChallenges(phoneNumber, purpose)
 
     // A gateway-owned OTP (SMSPoh Verify) never sees a locally generated code,
@@ -401,8 +402,8 @@ export class OtpService {
     })
   }
 
-  /** 60 second cooldown plus a hard hourly cap per phone number and purpose. */
-  private async assertSendAllowed(phoneNumber: string, purpose: OtpPurpose): Promise<void> {
+  /** Enforce both per-number and cross-number limits before contacting the SMS provider. */
+  private async assertSendAllowed(phoneNumber: string, purpose: OtpPurpose, ipAddress: string | null): Promise<void> {
     const [recentChallenges] = await this.service.listAndCountOtpChallenges(
       { phone_number: phoneNumber, purpose },
       { take: OTP_MAX_SENDS_PER_HOUR + 50, order: { created_at: "DESC" } }
@@ -432,6 +433,20 @@ export class OtpService {
         "Too many codes requested for this number. Try again later.",
         "OTP_TOO_MANY_REQUESTS"
       )
+    }
+
+    if (ipAddress) {
+      const [, sentFromIpInLastHour] = await this.service.listAndCountOtpChallenges({
+        ip_address: ipAddress,
+        created_at: { $gte: new Date(now - HOUR_IN_MS) },
+      })
+      if (sentFromIpInLastHour >= OTP_MAX_SENDS_PER_IP_PER_HOUR) {
+        throw new MedusaError(
+          MedusaError.Types.NOT_ALLOWED,
+          "Too many codes requested from this network. Try again later.",
+          "OTP_TOO_MANY_REQUESTS"
+        )
+      }
     }
   }
 

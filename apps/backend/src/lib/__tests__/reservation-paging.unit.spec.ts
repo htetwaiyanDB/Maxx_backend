@@ -17,15 +17,15 @@ describe("reservation and order paging", () => {
     process.env.STOCK_RESERVATION_ENABLED = "true"
     try {
       const orders = Array.from({ length: 501 }, (_, index) => ({
-        id: `order_${index}`,
+        id: `order_${String(index).padStart(4, "0")}`,
         display_id: `MAXX-${index}`,
-        reservation_expires_at: index === 500 ? new Date(0) : null,
+        reservation_expires_at: new Date(0),
         payment_status: "unpaid",
         order_status: "awaiting_payment",
       }))
       const service = {
-        listMaxxOrders: jest.fn(async (_filter, options: { take: number; skip: number }) =>
-          orders.slice(options.skip, options.skip + options.take)
+        listMaxxOrders: jest.fn(async (filter: { id?: { $gt: string } }, options: { take: number }) =>
+          orders.filter((order) => !filter.id || order.id > filter.id.$gt).slice(0, options.take)
         ),
         updateMaxxOrders: jest.fn(),
         createMaxxAuditEvents: jest.fn(),
@@ -34,8 +34,8 @@ describe("reservation and order paging", () => {
 
       await releaseExpiredReservations(container as any)
 
-      expect(service.listMaxxOrders).toHaveBeenCalledTimes(2)
-      expect(service.updateMaxxOrders).toHaveBeenCalledWith(expect.objectContaining({ id: "order_500" }))
+      expect(service.listMaxxOrders).toHaveBeenCalledTimes(3)
+      expect(service.updateMaxxOrders).toHaveBeenCalledWith(expect.objectContaining({ id: "order_0500" }))
     } finally {
       if (previous === undefined) delete process.env.STOCK_RESERVATION_ENABLED
       else process.env.STOCK_RESERVATION_ENABLED = previous
@@ -44,15 +44,15 @@ describe("reservation and order paging", () => {
 
   it("checks orders beyond the first 500 when expiring stale orders", async () => {
     const orders = Array.from({ length: 501 }, (_, index) => ({
-      id: `order_${index}`,
+      id: `order_${String(index).padStart(4, "0")}`,
       display_id: `MAXX-${index}`,
       created_at: new Date(0),
       payment_status: "unpaid",
-      order_status: index === 500 ? "awaiting_payment" : "completed",
+      order_status: "awaiting_payment",
     }))
     const service = {
-      listMaxxOrders: jest.fn(async (_filter, options: { take: number; skip: number }) =>
-        orders.slice(options.skip, options.skip + options.take)
+      listMaxxOrders: jest.fn(async (filter: { id?: { $gt: string }; order_status: string }, options: { take: number }) =>
+        orders.filter((order) => order.order_status === filter.order_status && (!filter.id || order.id > filter.id.$gt)).slice(0, options.take)
       ),
       updateMaxxOrders: jest.fn(),
       createMaxxAuditEvents: jest.fn(),
@@ -61,7 +61,7 @@ describe("reservation and order paging", () => {
 
     await expireStaleOrders(container as any)
 
-    expect(service.listMaxxOrders).toHaveBeenCalledTimes(2)
-    expect(service.updateMaxxOrders).toHaveBeenCalledWith(expect.objectContaining({ id: "order_500" }))
+    expect(service.listMaxxOrders).toHaveBeenCalledTimes(4)
+    expect(service.updateMaxxOrders).toHaveBeenCalledWith(expect.objectContaining({ id: "order_0500" }))
   })
 })

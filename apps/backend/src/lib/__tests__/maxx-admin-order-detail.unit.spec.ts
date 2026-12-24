@@ -288,7 +288,7 @@ describe("staff guard helpers", () => {
         "completed",
       ],
       refund_decisions: ["refunded", "refund_failed"],
-      delivery_preferences: ["direct_delivery", "bus_gate"],
+      delivery_preferences: ["direct_delivery", "bus_gate", "consult"],
     })
   })
 })

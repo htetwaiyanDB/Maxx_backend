@@ -115,6 +115,11 @@ export default defineMiddlewares({
       middlewares: [authenticate("customer", ["session", "bearer"])],
     },
     {
+      method: ["GET"],
+      matcher: "/store/orders/:order_id/viber-handoff",
+      middlewares: [authenticate("customer", ["session", "bearer"])],
+    },
+    {
       method: ["POST"],
       matcher: "/store/orders/:order_id/cancel",
       middlewares: [authenticate("customer", ["session", "bearer"])],

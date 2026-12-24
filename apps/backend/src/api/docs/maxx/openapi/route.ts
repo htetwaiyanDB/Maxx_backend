@@ -498,7 +498,7 @@ export function maxxOpenApiSpec() {
                     email: {
                       type: "string",
                       format: "email",
-                      description: "Optional. Links the verified phone to this existing customer, or sets it on the customer created on first sign-in.",
+                      description: "Optional legacy field. Accepted for compatibility but not used to link or update a customer; email ownership needs separate verification.",
                     },
                     name: {
                       type: "string",
@@ -507,7 +507,7 @@ export function maxxOpenApiSpec() {
                     },
                     cart_id: {
                       type: "string",
-                      description: "Optional guest cart to hand over to the customer. A stale or completed cart never fails the sign-in.",
+                      description: "Optional unowned or guest-owned cart to hand over to the customer. A registered customer's cart cannot be transferred.",
                     },
                   },
                 },
@@ -626,11 +626,11 @@ export function maxxOpenApiSpec() {
 
       "/store/orders/{order_id}/viber-handoff": {
         get: {
-          summary: "Get read-only Viber handoff details for an existing order",
+          summary: "Get Viber handoff details for the authenticated customer's order",
           operationId: "getViberHandoff",
-          security: [{ publishableKey: [] }],
+          security: [{ publishableKey: [], customerBearer: [] }],
           parameters: [{ name: "order_id", in: "path", required: true, schema: { type: "string" } }],
-          responses: { "200": { description: "Handoff link, support contact and hours" }, "404": { description: "Order not found" } },
+          responses: { "200": { description: "Handoff link, support contact and hours" }, "401": { description: "Customer authentication required" }, "404": { description: "Order not found or not owned by customer" } },
         },
       },
       "/store/orders/{order_id}/after-sales": {

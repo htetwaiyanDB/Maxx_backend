@@ -67,7 +67,6 @@ export async function POST(req: MedusaRequest, res: MedusaResponse) {
       phone: body.phone,
       code,
       purpose,
-      email,
       name,
     },
   })

@@ -1,5 +1,8 @@
 import { MedusaRequest, MedusaResponse } from "@medusajs/framework/http"
+import { requireCustomerId } from "../../../../../lib/request-auth"
 import { MAXX_MODULE } from "../../../../../modules/maxx"
+
+const DISPLAY_ID_PATTERN = /^MAXX-/i
 
 function supportIsOpen(now: Date) {
   const hours = process.env.VIBER_SUPPORT_HOURS ?? "09:00-18:00"
@@ -21,10 +24,24 @@ function supportIsOpen(now: Date) {
 }
 
 export async function GET(req: MedusaRequest, res: MedusaResponse) {
-  const { order_id: orderId } = req.params
+  const customerId = requireCustomerId(req)
+  if (!customerId) return res.status(401).json({ code: "CUSTOMER_AUTH_REQUIRED" })
+
+  const orderId = String(req.params.order_id ?? "").trim()
+  if (!orderId) return res.status(400).json({ code: "ORDER_ID_REQUIRED" })
+
   const service = req.scope.resolve(MAXX_MODULE)
-  const orders = await service.listMaxxOrders({ id: orderId }, { take: 1 })
-  const order = orders[0] ?? (await service.listMaxxOrders({ display_id: orderId }, { take: 1 }))[0]
+  const [byId] = await service.listMaxxOrders({ id: orderId, customer_id: customerId }, { take: 1 })
+  const order =
+    byId ??
+    (DISPLAY_ID_PATTERN.test(orderId)
+      ? (
+          await service.listMaxxOrders(
+            { display_id: orderId.toUpperCase(), customer_id: customerId },
+            { take: 1 }
+          )
+        )[0]
+      : undefined)
   if (!order) return res.status(404).json({ code: "ORDER_NOT_FOUND" })
 
   const text = `MaxX order ${order.display_id}`

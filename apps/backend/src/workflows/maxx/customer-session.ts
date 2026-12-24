@@ -9,7 +9,6 @@ export type IssuePhoneCustomerSessionInput = {
   phone_number: string
   phone_verified_at: string
   purpose: string
-  email?: string | null
   name?: string | null
 }
 
@@ -89,17 +88,12 @@ const resolvePhoneCustomerStep = createStep(
       }
     }
 
-    if (!customerId && input.email) {
-      const existingByEmail = await customerService.listCustomers({ email: input.email }, { take: 1 })
-      customerId = existingByEmail[0]?.id ?? null
-    }
-
     const rollback: PhoneCustomerRollback = {}
     const createdCustomers: { id: string }[] = []
 
     if (!customerId) {
       const created = await customerService.createCustomers({
-        email: input.email ?? null,
+        email: null,
         first_name: input.name ?? null,
         phone: input.phone_number,
         has_account: true,
@@ -116,7 +110,6 @@ const resolvePhoneCustomerStep = createStep(
       try {
         await syncCustomerProfile(container, customerId, {
           name: input.name,
-          email: input.email,
           phone: input.phone_number,
         })
       } catch (error) {
