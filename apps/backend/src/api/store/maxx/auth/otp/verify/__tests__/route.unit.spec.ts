@@ -33,7 +33,7 @@ it("never passes an unverified email into phone sign-in", async () => {
 
   await POST(req, res)
 
-  const workflow = (verifyPhoneOtpWorkflow as jest.Mock).mock.results[0].value
+  const workflow = jest.mocked(verifyPhoneOtpWorkflow).mock.results[0].value
   expect(workflow.run).toHaveBeenCalledWith({
     input: {
       challenge_id: "otp_1",
