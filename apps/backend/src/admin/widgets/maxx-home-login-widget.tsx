@@ -1,16 +1,27 @@
 import { defineWidgetConfig } from "@medusajs/admin-sdk"
-import { useEffect } from "react"
-import { useLocation } from "react-router-dom"
+import { useLayoutEffect } from "react"
+import { useLocation, useNavigate } from "react-router-dom"
 
 const MaxxHomeLoginWidget = () => {
   const location = useLocation()
+  const navigate = useNavigate()
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const destination = location.state?.from?.pathname ?? "/"
     if (destination === "/") {
       sessionStorage.setItem("maxx-admin-home-landing", "1")
+      navigate(
+        { pathname: location.pathname, search: location.search, hash: location.hash },
+        {
+          replace: true,
+          state: {
+            ...location.state,
+            from: { ...location.state?.from, pathname: "/maxx-reports" },
+          },
+        }
+      )
     }
-  }, [location.state])
+  }, [location.hash, location.pathname, location.search, location.state, navigate])
 
   return null
 }
