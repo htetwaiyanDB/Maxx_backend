@@ -2,6 +2,18 @@
 
 Open the admin panel at `https://apimedusa.winterarc.asia/app` and sign in with a staff account. The menu on the left groups pages by task.
 
+### Local Admin access
+
+If a fresh local installation shows only **Settings → Profile** after sign-in, the account has no custom RBAC role yet. The production bootstrap migration targets a specific production account; it does not assign roles to local users. Create your first local Admin user, then run the existing RBAC seed once from `apps/backend` to give that first user the **Super Admin** role:
+
+```powershell
+$env:RBAC_ASSIGN_FIRST_ADMIN = "true"
+npm exec -- medusa exec ./src/scripts/seed-rbac.ts
+Remove-Item Env:RBAC_ASSIGN_FIRST_ADMIN
+```
+
+Use this only for your local database, after confirming the oldest Admin user is the intended owner. Sign out and sign in again so the dashboard reloads permissions. Later users need a role assigned by the owner in **Settings → Access control**.
+
 ## Which page should I use?
 
 | Page in the sidebar | What it is for | Common tasks |
@@ -22,7 +34,7 @@ Open the admin panel at `https://apimedusa.winterarc.asia/app` and sign in with 
 
 ## Home and vouchers
 
-After sign-in, **Home** opens automatically when your role can read reports. Open **New here? How to use this page** for a short guide. Start with **Needs action now** to open orders awaiting payment checks, dispatch, or refunds, then check **Stock to watch**. Home starts with the last 30 days of sales. In **Sales reporting**, choose **Last 7 days**, **Last 30 days**, or **All time**. For a specific range, open **Custom dates**, choose From and To, then select **Apply dates**. The end date includes the full day. The sales summary, trend, and latest orders follow the selected period. Open **More insights** for order status, best sellers, and voucher use. The work queue and stock list show current work and inventory regardless of sales dates. Export the displayed summary or every matching order as CSV or Excel (.xlsx). Exports run in the background; when the file is ready, open the bell's **Notifications** panel to download it. Orders exports use the same panel.
+After sign-in, **Home** opens automatically when your role can read reports. Start with **Needs action now** to open orders awaiting payment checks, dispatch, or refunds. Home starts with the last 30 days of sales. Choose **Last 7 days**, **Last 30 days**, or **All time**, or choose From and To dates and select **Apply dates**. The end date includes the full day. **All dates** clears the date filter. The summary, order status chart, best sellers, voucher use, and latest five orders follow the selected period. The work queue and low-stock list show current work and inventory regardless of the selected dates. Export the displayed summary or every matching order as CSV or Excel (.xlsx). Exports run in the background; when the file is ready, open the bell's **Notifications** panel to download it. Orders exports use the same panel.
 
 Open **Vouchers** and select **History** beside a code to see the paid orders that used it. The history shows the order number, customer, order date, and discount, with pagination. Select an order number to open its details.
 
