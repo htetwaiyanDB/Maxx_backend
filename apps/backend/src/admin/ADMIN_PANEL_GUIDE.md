@@ -22,7 +22,7 @@ Open the admin panel at `https://apimedusa.winterarc.asia/app` and sign in with 
 
 ## Home and vouchers
 
-Open **Home** at the top of the sidebar, choose a From and To date, then select **Apply dates**. The end date includes the full day. **Clear** returns to all dates. The summary, order status chart, best sellers, voucher use, and latest five orders follow the selected period. Export the displayed summary or every matching order as CSV or Excel (.xlsx). Exports run in the background; when the file is ready, open the bell's **Notifications** panel to download it. Orders exports use the same panel. The low-stock list is current inventory and is not filtered by order dates.
+After sign-in, **Home** opens automatically when your role can read reports. Start with **Needs action now** to open orders awaiting payment checks, dispatch, or refunds. Home starts with the last 30 days of sales. Choose **Last 7 days**, **Last 30 days**, or **All time**, or choose From and To dates and select **Apply dates**. The end date includes the full day. **All dates** clears the date filter. The summary, order status chart, best sellers, voucher use, and latest five orders follow the selected period. The work queue and low-stock list show current work and inventory regardless of the selected dates. Export the displayed summary or every matching order as CSV or Excel (.xlsx). Exports run in the background; when the file is ready, open the bell's **Notifications** panel to download it. Orders exports use the same panel.
 
 Open **Vouchers** and select **History** beside a code to see the paid orders that used it. The history shows the order number, customer, order date, and discount, with pagination. Select an order number to open its details.
 

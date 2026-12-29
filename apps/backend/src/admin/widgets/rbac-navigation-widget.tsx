@@ -8,6 +8,7 @@ import { canOpenSettings, firstAllowedPage, isPublicAuthPage, permissionForPage 
 type Access = { user_id: string; is_super_admin: boolean; permissions: string[] }
 
 const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } })
+const homeLandingKey = "maxx-admin-home-landing"
 
 function sidebarPath(anchor: HTMLAnchorElement): string | null {
   const url = new URL(anchor.href)
@@ -42,6 +43,17 @@ const RbacNavigationWidget = () => {
 
   useLayoutEffect(() => {
     if (isPublicAuthPage(location.pathname)) return
+    if (location.pathname === "/") {
+      sessionStorage.setItem(homeLandingKey, "1")
+    }
+    if (sessionStorage.getItem(homeLandingKey) === "1") {
+      if (isPending) return
+      sessionStorage.removeItem(homeLandingKey)
+      if (data?.is_super_admin || data?.permissions.includes("reports:read")) {
+        navigate("/maxx-reports", { replace: true })
+        return
+      }
+    }
     if (location.pathname === "/orders" || location.pathname.startsWith("/orders/") ||
         location.pathname === "/draft-orders" || location.pathname.startsWith("/draft-orders/")) {
       navigate("/maxx-orders", { replace: true })

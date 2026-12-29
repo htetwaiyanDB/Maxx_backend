@@ -35,6 +35,7 @@ const sdk = new Medusa({ baseUrl: "/", debug: false, auth: { type: "session" } }
 const money = (amount: number) => `${new Intl.NumberFormat("en-US").format(amount)} MMK`
 const isoDay = (date: Date) => date.toISOString().slice(0, 10)
 const daysAgo = (days: number) => { const date = new Date(); date.setUTCDate(date.getUTCDate() - days); return isoDay(date) }
+const defaultFrom = daysAgo(29)
 const formatDate = (value: string | null) => {
   if (!value) return "—"
   const date = new Date(value)
@@ -133,10 +134,10 @@ const MaxxReportsPage = () => {
   const canExport = useCustomRbacAccess("reports:write")
   const canReadOrders = useCustomRbacAccess("orders:read")
   const canReadInventory = useCustomRbacAccess("inventory-items:read")
-  const [fromInput, setFromInput] = useState("")
+  const [fromInput, setFromInput] = useState(defaultFrom)
   const [toInput, setToInput] = useState("")
-  const [range, setRange] = useState({ from: "", to: "" })
-  const [period, setPeriod] = useState("all")
+  const [range, setRange] = useState({ from: defaultFrom, to: "" })
+  const [period, setPeriod] = useState("30")
   const invalidRange = Boolean(fromInput && toInput && fromInput > toInput)
   const params = new URLSearchParams()
   if (range.from) params.set("from", range.from)
@@ -168,44 +169,43 @@ const MaxxReportsPage = () => {
 
   const data = report.data
   const updatingPeriod = report.isPlaceholderData && report.isFetching
-  const paymentChecks = (data?.payment_status_counts.verification_pending ?? 0) + (data?.payment_status_counts.payment_rejected ?? 0)
-  const readyToShip = data?.order_status_counts.packed ?? 0
-  const refunds = data?.payment_status_counts.refund_pending ?? 0
   const stockProducts = stock.data ? groupStockAlerts(stock.data) : []
+  const periodLabel = period === "all" ? "All time" : period === "custom" ? "Custom dates" : `Last ${period} days`
 
   return <div className="mx-auto flex max-w-screen-2xl flex-col gap-5 pb-8">
-    <div className="flex flex-wrap items-start justify-between gap-4"><div><Heading level="h1">Home</Heading><Text size="small" className="mt-1 text-ui-fg-subtle">Sales, order progress and stock at a glance.</Text></div>
+    <div className="flex flex-wrap items-start justify-between gap-4"><div><Heading level="h1">Home</Heading><Text size="small" className="mt-1 text-ui-fg-subtle">Start with orders that need work, then review sales and stock.</Text></div>
       <div className="flex items-center gap-2"><Text size="small" className="min-w-40 text-right text-ui-fg-muted" role="status" aria-live="polite">{updatingPeriod ? "Updating selected period…" : data ? `Updated ${formatDate(data.generated_at)}` : ""}</Text>
         <Button size="small" variant="secondary" isLoading={report.isFetching || stock.isFetching || recent.isFetching || actions.isFetching} onClick={() => { void report.refetch(); void stock.refetch(); if (canReadOrders) { void recent.refetch(); void actions.refetch() } }}>Refresh</Button></div></div>
+    <Container className="p-5"><Text weight="plus">Your daily workflow</Text><div className="mt-3 grid gap-3 md:grid-cols-3">
+      <Text size="small" className="text-ui-fg-subtle"><strong className="text-ui-fg-base">1. Check orders</strong><br />Open a waiting order below when you have order access.</Text>
+      <Text size="small" className="text-ui-fg-subtle"><strong className="text-ui-fg-base">2. Review results</strong><br />Choose a reporting period to compare sales and order progress.</Text>
+      <Text size="small" className="text-ui-fg-subtle"><strong className="text-ui-fg-base">3. Watch stock</strong><br />Check low-stock items before they run out.</Text>
+    </div></Container>
     <Container className="flex flex-col gap-4 p-5">
-      <div className="flex flex-wrap items-center justify-between gap-3"><div><Text weight="plus">Reporting period</Text><Text size="small" className="text-ui-fg-muted">Sales, order metrics, chart and latest orders use this period. Stock shows current inventory.</Text></div>
+      <div className="flex flex-wrap items-center justify-between gap-3"><div><Text weight="plus">Reporting period: {periodLabel}</Text><Text size="small" className="text-ui-fg-muted">Changes sales, charts and latest orders. The work queue and stock always show what needs attention now.</Text></div>
         <div className="flex flex-wrap gap-1.5" role="group" aria-label="Quick reporting periods">{(["7", "30", "all"] as const).map((value) => <Button key={value} size="small" variant="transparent" data-maxx-period aria-pressed={period === value} onClick={() => selectPeriod(value)}>{value === "all" ? "All time" : `Last ${value} days`}</Button>)}</div></div>
       <div className="flex flex-wrap items-end gap-2"><div className="flex flex-col gap-1"><Label htmlFor="home-from">From</Label><Input id="home-from" type="date" value={fromInput} max={toInput || undefined} onChange={(event) => setFromInput(event.target.value)} /></div>
         <div className="flex flex-col gap-1"><Label htmlFor="home-to">To</Label><Input id="home-to" type="date" value={toInput} min={fromInput || undefined} onChange={(event) => setToInput(event.target.value)} /></div>
-        <Button size="small" disabled={invalidRange} onClick={() => { setPeriod("custom"); setRange({ from: fromInput, to: toInput }) }}>Apply</Button>
-        <Button size="small" variant="transparent" onClick={() => selectPeriod("all")}>Clear</Button></div>
+        <Button size="small" disabled={invalidRange || (!fromInput && !toInput)} onClick={() => { setPeriod("custom"); setRange({ from: fromInput, to: toInput }) }}>Apply dates</Button>
+        <Button size="small" variant="transparent" onClick={() => selectPeriod("all")}>All dates</Button></div>
       {invalidRange && <Text size="small" className="text-ui-fg-error" role="alert">The end date must be on or after the start date.</Text>}
     </Container>
-    {canReadOrders && <section aria-label="Orders needing action"><div className="mb-3 flex items-center justify-between"><div><Heading level="h2">Needs action now</Heading><Text size="small" className="text-ui-fg-muted">Current work queue · independent of the reporting period</Text></div><Button size="small" variant="transparent" asChild><Link to="/maxx-orders">All orders</Link></Button></div>
-      {actions.error && <Alert variant="error">Could not load the work queue. Select Refresh to try again.</Alert>}
+    {canReadOrders && <section aria-label="Orders needing action"><div className="mb-3 flex flex-wrap items-center justify-between gap-2"><div><Heading level="h2">Needs action now</Heading><Text size="small" className="text-ui-fg-muted">Live work queue. Date filters above do not change these orders.</Text></div><Button size="small" variant="transparent" asChild><Link to="/maxx-orders">All orders</Link></Button></div>
+      {actions.error && <Alert variant="error">Could not load the work queue. <Button size="small" variant="transparent" onClick={() => void actions.refetch()}>Try again</Button></Alert>}
       {actions.isLoading && <Container className="p-5"><Text size="small">Loading work queue…</Text></Container>}
       {actions.data && <div className="grid gap-3 lg:grid-cols-3">{actions.data.map((group) => <Container key={group.key} className="p-0"><div className="flex items-start justify-between gap-3 border-b border-ui-border-base px-4 py-3"><div><Text weight="plus">{group.title}</Text><Text size="small" className="block text-ui-fg-muted">{group.description}</Text></div><Badge color={group.count ? "orange" : "green"} size="small">{group.count}</Badge></div>
-        {group.orders.length ? <div className="divide-y divide-ui-border-base">{group.orders.map((order) => <Link key={order.id} to={`/maxx-orders/${order.id}`} className="flex items-center justify-between gap-2 px-4 py-3 hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus"><div className="min-w-0"><Text size="small" weight="plus" className="block truncate">{order.display_id}</Text><Text size="small" className="block truncate text-ui-fg-muted">{order.customer_name || "Customer"} · {formatDate(order.created_at)}</Text></div><Text size="small" className="shrink-0 text-ui-fg-muted">Open</Text></Link>)}</div> : <Text size="small" className="block px-4 py-5 text-ui-fg-muted">Nothing waiting</Text>}
+        {group.orders.length ? <div className="divide-y divide-ui-border-base">{group.orders.map((order) => <Link key={order.id} to={`/maxx-orders/${order.id}`} className="flex min-h-11 items-center justify-between gap-2 px-4 py-3 hover:bg-ui-bg-subtle focus-visible:shadow-borders-focus"><div className="min-w-0"><Text size="small" weight="plus" className="block truncate">{order.display_id}</Text><Text size="small" className="block truncate text-ui-fg-muted">{order.customer_name || "Customer"} · {formatDate(order.created_at)}</Text></div><Text size="small" className="shrink-0 text-ui-fg-muted">Open order</Text></Link>)}</div> : <Text size="small" className="block px-4 py-5 text-ui-fg-muted">No orders waiting</Text>}
         {group.count > group.orders.length && <Text size="small" className="block border-t border-ui-border-base px-4 py-2 text-ui-fg-muted">+{group.count - group.orders.length} more in Orders</Text>}</Container>)}</div>}
     </section>}
-    {report.error && <Alert variant="error">Could not load the report. Select Refresh to try again.</Alert>}
+    {report.error && <Alert variant="error">Could not load the report. <Button size="small" variant="transparent" onClick={() => void report.refetch()}>Try again</Button></Alert>}
     {report.isLoading && <Container className="p-6"><Text>Loading dashboard…</Text></Container>}
     {data && <div className={`flex flex-col gap-5 transition-opacity duration-200 motion-reduce:transition-none ${updatingPeriod ? "opacity-60" : "opacity-100"}`} aria-busy={updatingPeriod}>
+      <div><Heading level="h2">Reporting overview</Heading><Text size="small" className="text-ui-fg-muted">Showing {periodLabel.toLowerCase()}. Paid sales count only completed payments.</Text></div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric label="Paid revenue" value={money(data.sales.paid_total_mmk)} detail={`${data.sales.paid_order_count} paid orders`} />
-        <Metric label="Orders placed" value={String(data.sales.order_count)} detail="In selected period" />
-        <Metric label="Delivered" value={String(data.delivery_performance.delivered_count)} detail={`${data.delivery_performance.failed_count} failed deliveries`} />
-        <Metric label="Low stock totals" value={stock.data ? String(stock.data.count) : "—"} detail="Across all locations · see location alerts below" />
-      </div>
-      <div className="grid gap-3 lg:grid-cols-3">
-        <Metric label="Payment checks" value={String(paymentChecks)} detail="In selected period · pending or rejected" />
-        <Metric label="Ready to dispatch" value={String(readyToShip)} detail="In selected period · packed orders" />
-        <Metric label="Refunds pending" value={String(refunds)} detail="In selected period · awaiting resolution" />
+        <Metric label="Paid sales" value={money(data.sales.paid_total_mmk)} detail={`${data.sales.paid_order_count} paid orders in ${periodLabel.toLowerCase()}`} />
+        <Metric label="Orders received" value={String(data.sales.order_count)} detail="Orders placed in this period" />
+        <Metric label="Delivered orders" value={String(data.delivery_performance.delivered_count)} detail={`${data.delivery_performance.failed_count} failed deliveries in this period`} />
+        <Metric label="Low-stock items" value={stock.data ? String(stock.data.count) : stock.isLoading ? "Loading…" : "Unavailable"} detail="Current stock across all locations" />
       </div>
       <SalesTrend trend={data.sales_trend} />
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(320px,420px)]">
@@ -242,7 +242,7 @@ const MaxxReportsPage = () => {
         {data.voucher_usage.length === 0 ? <Text size="small" className="block p-5 text-ui-fg-muted">No voucher use in this period.</Text> : <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-3">{data.voucher_usage.slice(0, 6).map((item) => <div key={item.code} className="rounded-lg bg-ui-bg-subtle p-4"><Text size="small" weight="plus">{item.code}</Text><Text size="small" className="mt-1 block text-ui-fg-muted">{item.orders} orders · {money(item.discount_mmk)} discount</Text></div>)}</div>}
       </Container>
     </div>}
-    {canExport && <Container className="flex flex-wrap items-center justify-between gap-3 p-5"><div><Heading level="h2">Exports</Heading><Text size="small" className="text-ui-fg-muted">Download the selected reporting period.</Text></div>
+    {canExport && <Container className="flex flex-wrap items-center justify-between gap-3 p-5"><div><Heading level="h2">Export reports</Heading><Text size="small" className="text-ui-fg-muted">Summary includes totals and rankings. Orders includes individual records. Files appear in Notifications when ready.</Text></div>
       <div className="flex flex-wrap gap-2"><Button size="small" variant="secondary" disabled={!data || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "csv", query })}>Summary CSV</Button>
         <Button size="small" variant="secondary" disabled={!data || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "summary", format: "xlsx", query })}>Summary Excel</Button>
         <Button size="small" variant="secondary" disabled={!data || exportFile.isPending} onClick={() => exportFile.mutate({ kind: "orders", format: "csv", query })}>Orders CSV</Button>
